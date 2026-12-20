@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
+import { isIsolatedIapNominationRoute } from "@/lib/iap-als-bls/routeIsolation";
 
 interface NavItem {
   label: string;
@@ -26,6 +27,10 @@ const NAV_ITEMS: NavItem[] = [
 export default function SiteHeader() {
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
+
+  if (isIsolatedIapNominationRoute(pathname)) {
+    return null;
+  }
 
   const isNavActive = (item: NavItem) => {
     if (!pathname) return false;

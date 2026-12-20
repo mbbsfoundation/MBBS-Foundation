@@ -1,0 +1,63 @@
+import { NextRequest, NextResponse } from "next/server";
+import { verifyAdminRequest } from "@/lib/adminAuth";
+import { NO_STORE_RESPONSE_HEADERS } from "@/lib/iap-als-bls/portalConfig";
+import {
+  getNominationAdminSummary,
+  getNominationAdminData,
+  parseNominationAdminFilters,
+} from "@/lib/iap-als-bls/nominationAdmin";
+
+export const dynamic = "force-dynamic";
+
+/**
+ * GET /api/admin/iap-als-bls/nominations
+ *
+ * Protected administrative endpoint returning summary metrics, position-wise breakdowns,
+ * unique applicants, and Executive/Scientific Board comparison rows.
+ */
+export async function GET(request: NextRequest) {
+  if (!verifyAdminRequest(request)) {
+    return NextResponse.json(
+      { success: false, error: "Unauthorized access. Admin authentication required." },
+      { status: 401, headers: NO_STORE_RESPONSE_HEADERS }
+    );
+  }
+
+  try {
+    const { searchParams } = new URL(request.url);
+    const summaryOnly = searchParams.get("summaryOnly") === "true";
+
+    if (summaryOnly) {
+      const summary = await getNominationAdminSummary();
+      return NextResponse.json(
+        { success: true, summary },
+        { headers: NO_STORE_RESPONSE_HEADERS }
+      );
+    }
+
+    const filters = parseNominationAdminFilters(searchParams);
+    const data = await getNominationAdminData(filters);
+
+    return NextResponse.json(
+      {
+        success: true,
+        ...data,
+      },
+      { headers: NO_STORE_RESPONSE_HEADERS }
+    );
+  } catch (err: unknown) {
+    const errObj =
+      err && typeof err === "object"
+        ? (err as { code?: string; name?: string })
+        : {};
+    console.error(
+      "IAP nominations admin GET error:",
+      errObj.code || errObj.name || "INTERNAL_ERROR"
+    );
+    return NextResponse.json(
+      { success: false, error: "Failed to load nominations administration data." },
+      { status: 500, headers: NO_STORE_RESPONSE_HEADERS }
+    );
+  }
+}
+

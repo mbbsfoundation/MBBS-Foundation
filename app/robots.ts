@@ -12,6 +12,7 @@ export default function robots(): MetadataRoute.Robots {
           "/cprday/my-venues/",
           "/cprsanjeevani/admin-certificate",
           "/cprsanjeevani/auth",
+          "/iap-als-bls/",
         ],
       },
     ],

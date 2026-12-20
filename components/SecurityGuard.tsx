@@ -1,9 +1,18 @@
 "use client";
 
 import { useEffect } from "react";
+import { usePathname } from "next/navigation";
+import { isIsolatedIapNominationRoute } from "@/lib/iap-als-bls/routeIsolation";
 
 export default function SecurityGuard() {
+  const pathname = usePathname();
+  const isIsolatedPortal = isIsolatedIapNominationRoute(pathname);
+
   useEffect(() => {
+    if (isIsolatedPortal) {
+      return;
+    }
+
     // Disable right click context menu everywhere EXCEPT inside form inputs
     const handleContextMenu = (e: MouseEvent) => {
       const target = e.target as HTMLElement | null;
@@ -47,7 +56,7 @@ export default function SecurityGuard() {
       document.removeEventListener("contextmenu", handleContextMenu);
       document.removeEventListener("keydown", handleKeyDown);
     };
-  }, []);
+  }, [isIsolatedPortal]);
 
   return null;
 }

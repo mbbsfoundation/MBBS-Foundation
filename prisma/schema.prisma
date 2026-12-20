@@ -1023,5 +1023,257 @@ model MBBSLearnerCertificate {
   @@index([issuedAt])
 }
 
+// ============================================================================
+// IAP ALS–BLS GROUP SELF-NOMINATION PORTAL (ISOLATED APPLICATION MODULE)
+// ============================================================================
+
+enum IAPBoardType {
+  EXECUTIVE_BOARD
+  SCIENTIFIC_BOARD
+}
+
+enum IAPExecutivePositionCode {
+  JOINT_NATIONAL_CONVENER
+  JOINT_ZONAL_COORDINATOR
+  STATE_COORDINATOR
+  SCHOOL_CPR_PROGRAMME_COORDINATOR
+  NURSING_ALS_COORDINATOR
+}
+
+enum IAPScientificPositionCode {
+  CHAIRPERSON_SCIENTIFIC_BOARD
+  CO_CHAIR_BLS_TASK_FORCE
+  CO_CHAIR_ALS_TASK_FORCE
+  MEMBER_BLS_TASK_FORCE
+  MEMBER_ALS_TASK_FORCE
+}
+
+enum IAPLeadershipRoleCode {
+  NATIONAL_CONVENER
+  JOINT_NATIONAL_CONVENER
+  ZONAL_COORDINATOR
+  JOINT_ZONAL_COORDINATOR
+  STATE_COORDINATOR
+  OTHER_LEADERSHIP_RESPONSIBILITY
+  NONE
+}
+
+enum IAPScientificPathway {
+  LEADERSHIP_EXPERIENCE
+  SCIENTIFIC_ACADEMIC_CONTRIBUTION
+  BOTH
+}
+
+enum IAPNominationStatus {
+  SUBMITTED
+  UNDER_REVIEW
+  VERIFIED
+  CLOSED
+  WITHDRAWN
+}
+
+enum IAPInstructorVerificationStatus {
+  PENDING_VERIFICATION
+  VERIFIED_VALID
+  CLARIFICATION_REQUIRED
+  NOT_ELIGIBLE
+  FLAGGED_FOR_CLARIFICATION
+  NOT_VERIFIED
+}
+
+enum IAPPositionReviewStatus {
+  PENDING_REVIEW
+  UNDER_REVIEW
+  SHORTLISTED
+  RECOMMENDED
+  WAITLISTED
+  NOT_RECOMMENDED
+  SELECTED
+  NOT_SELECTED
+  WITHDRAWN
+}
+
+enum IAPEmailAcknowledgementStatus {
+  PENDING
+  SENT
+  FAILED
+  DISABLED
+}
+
+model IAPAlsBlsNomination {
+  id                              String                          @id @default(cuid())
+  referenceNumber                 String                          @unique
+  nominationCycle                 String                          @default("2027-2028")
+  executiveBoardTenure            String?                         // Set to "2027-2028" when applying for Executive Board
+  scientificBoardMembershipType   String?                         // Set to "CONTINUING_STAGGERED" when applying for Scientific Board (continuing membership with staggered renewal)
+
+  // Section A — Basic Information
+  fullName                        String
+  dateOfBirth                     DateTime
+  currentDesignation              String
+  institutionName                 String
+  city                            String
+  stateOrUt                       String
+  zone                            String
+  email                           String
+  normalizedEmail                 String
+  mobileWhatsapp                  String
+  iapMembershipNumber             String?                         // Mandatory for Executive Board; optional for Scientific Board-only
+  alsInstructorId                 String
+  yearBecameAlsInstructor         Int
+
+  // Section B — Board & First-Preference Summary
+  appliedExecutiveBoard           Boolean                         @default(false)
+  appliedScientificBoard          Boolean                         @default(false)
+  executiveFirstPreference        IAPExecutivePositionCode?
+  scientificFirstPreference       IAPScientificPositionCode?
+
+  // Section C — Leadership Summary Flag
+  hasPreviousLeadership           Boolean                         @default(false)
+
+  // Section E — Scientific Board Experience (Structured Fields)
+  scientificPathway               IAPScientificPathway?
+  scientificContributionAreas     Json?
+  scientificContributionSummary   String?
+
+  // Section F — Proposed Contribution
+  proposedContribution            String
+
+  // Section G — Declarations
+  confirmValidInstructor          Boolean                         @default(false)
+  confirmInformationAccurate      Boolean                         @default(false)
+  confirmWillingToContribute      Boolean                         @default(false)
+  consentForScreening             Boolean                         @default(false)
+  declaredAt                      DateTime                        @default(now())
+
+  // Submission, Verification & Acknowledgement Metadata
+  submittedAt                     DateTime                        @default(now())
+  applicationStatus               IAPNominationStatus             @default(SUBMITTED)
+  verificationStatus              IAPInstructorVerificationStatus @default(PENDING_VERIFICATION)
+  verifiedBy                      String?
+  verifiedAt                      DateTime?
+  adminRemarks                    String?
+
+  acknowledgementEmailStatus      IAPEmailAcknowledgementStatus   @default(PENDING)
+  acknowledgementEmailAttempts    Int                             @default(0)
+  acknowledgementEmailSent        Boolean                         @default(false)
+  acknowledgementEmailSentAt      DateTime?
+  acknowledgementEmailError       String?
+  ipHash                          String?
+
+  createdAt                       DateTime                        @default(now())
+  updatedAt                       DateTime                        @updatedAt
+
+  // Structured Child Relations
+  positionPreferences             IAPAlsBlsPositionPreference[]
+  leadershipHistory               IAPAlsBlsLeadershipHistory[]
+  courseContribution              IAPAlsBlsCourseContribution?
+  reviewAuditLogs                 IAPAlsBlsReviewAuditLog[]
+
+  // Enforce 1 common nomination record per applicant per cycle regardless of board(s) selected
+  @@unique([normalizedEmail, nominationCycle])
+  @@index([nominationCycle, applicationStatus])
+  @@index([appliedExecutiveBoard, appliedScientificBoard])
+  @@index([stateOrUt])
+  @@index([zone])
+  @@index([verificationStatus])
+  @@index([submittedAt])
+}
+
+model IAPAlsBlsPositionPreference {
+  id                    String                  @id @default(cuid())
+  nominationId          String
+  boardType             IAPBoardType
+  positionCode          String                  // Matches IAPExecutivePositionCode or IAPScientificPositionCode
+  positionLabel         String
+  isFirstPreference     Boolean                 @default(false)
+  applicableZone        String?                 // Captured for zonal positions
+  applicableStateOrUt   String?                 // Captured for state/UT positions
+  tenureType            String?                 // "2027-2028" for Executive Board | "CONTINUING" for Scientific Board
+
+  // Independent review workflow per applied position
+  reviewStatus          IAPPositionReviewStatus @default(PENDING_REVIEW)
+  reviewerNotes         String?
+  reviewedBy            String?
+  reviewedAt            DateTime?
+
+  createdAt             DateTime                @default(now())
+  updatedAt             DateTime                @updatedAt
+
+  nomination            IAPAlsBlsNomination         @relation(fields: [nominationId], references: [id], onDelete: Cascade)
+  reviewAuditLogs       IAPAlsBlsReviewAuditLog[]
+
+  @@unique([nominationId, boardType, positionCode])
+  @@index([boardType, positionCode, reviewStatus])
+  @@index([nominationId, isFirstPreference])
+}
+
+model IAPAlsBlsLeadershipHistory {
+  id                    String                @id @default(cuid())
+  nominationId          String
+  roleCode              IAPLeadershipRoleCode
+  roleLabel             String
+  customRoleTitle       String?
+  tenureText            String                // Supports year or tenure period (multiple rows per role supported)
+  displayOrder          Int                   @default(0)
+
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+
+  nomination            IAPAlsBlsNomination   @relation(fields: [nominationId], references: [id], onDelete: Cascade)
+
+  @@index([nominationId, roleCode])
+}
+
+model IAPAlsBlsCourseContribution {
+  id                                    String              @id @default(cuid())
+  nominationId                          String              @unique
+
+  yearsActiveAlsInstructor              Int
+  alsInstructorCoursesLifetime          Int
+  alsInstructorCoursesLast2Years        Int
+  alsDirectorCoursesLifetime            Int
+  alsDirectorCoursesLast2Years          Int
+  alsCoordinatorCoursesLifetime         Int
+  alsCoordinatorCoursesLast2Years       Int
+  cprBlsAwarenessProgrammesLast2Years   Int
+  otherOrganizationalContributions      String?
+
+  createdAt                             DateTime            @default(now())
+  updatedAt                             DateTime            @updatedAt
+
+  nomination                            IAPAlsBlsNomination @relation(fields: [nominationId], references: [id], onDelete: Cascade)
+}
+
+model IAPAlsBlsRateLimitEvent {
+  id        String   @id @default(cuid())
+  ipHash    String
+  outcome   String   @default("ATTEMPT")
+  createdAt DateTime @default(now())
+
+  @@index([ipHash, createdAt])
+  @@index([createdAt])
+}
+
+model IAPAlsBlsReviewAuditLog {
+  id                   String                        @id @default(cuid())
+  nominationId         String
+  positionPreferenceId String?
+  auditType            String                        // VERIFICATION_STATUS | POSITION_REVIEW | EMAIL_RETRY
+  targetLabel          String?
+  oldStatus            String?
+  newStatus            String?
+  note                 String?
+  adminPrincipal       String
+  createdAt            DateTime                      @default(now())
+
+  nomination           IAPAlsBlsNomination           @relation(fields: [nominationId], references: [id], onDelete: Cascade)
+  positionPreference   IAPAlsBlsPositionPreference?  @relation(fields: [positionPreferenceId], references: [id], onDelete: SetNull)
+
+  @@index([nominationId, createdAt])
+  @@index([positionPreferenceId, createdAt])
+}
+
+
 
 

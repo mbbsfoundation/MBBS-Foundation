@@ -21,13 +21,18 @@ const globalForPrisma = globalThis as unknown as {
 };
 
 function createPrismaClient(): PrismaClient {
+  const cachedClient = globalForPrisma.prisma as
+    | (PrismaClient & Record<string, unknown>)
+    | undefined;
   // If cached global client exists and has the latest models, reuse it
   if (
-    globalForPrisma.prisma &&
-    (globalForPrisma.prisma as any).college &&
-    (globalForPrisma.prisma as any).mBBSLearnerCertificate
+    cachedClient &&
+    "college" in cachedClient &&
+    "mBBSLearnerCertificate" in cachedClient &&
+    "iAPAlsBlsNomination" in cachedClient &&
+    "iAPAlsBlsRateLimitEvent" in cachedClient
   ) {
-    return globalForPrisma.prisma;
+    return globalForPrisma.prisma!;
   }
   const client = new PrismaClient({ adapter });
   if (process.env.NODE_ENV !== "production") {

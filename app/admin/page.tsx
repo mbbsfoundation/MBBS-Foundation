@@ -18,6 +18,13 @@ export default function MasterAdminHomePage() {
     totalCertificates: number;
   } | null>(null);
   const [loadingMetrics, setLoadingMetrics] = useState<boolean>(false);
+  const [iapMetrics, setIapMetrics] = useState<{
+    totalUniqueApplicants: number;
+    totalPositionNominations: number;
+    shortlistedCandidates: number;
+    portalOpen: boolean;
+  } | null>(null);
+  const [loadingIapMetrics, setLoadingIapMetrics] = useState<boolean>(false);
 
   // Check authentication status on mount
   useEffect(() => {
@@ -73,6 +80,24 @@ export default function MasterAdminHomePage() {
         }
       }
       fetchLearningMetrics();
+
+      async function fetchIapMetrics() {
+        try {
+          setLoadingIapMetrics(true);
+          const res = await fetch("/api/admin/iap-als-bls/nominations?summaryOnly=true");
+          if (res.ok) {
+            const data = await res.json();
+            if (data.success && data.summary) {
+              setIapMetrics(data.summary);
+            }
+          }
+        } catch (e) {
+          console.error("Failed to fetch IAP nomination metrics:", e);
+        } finally {
+          setLoadingIapMetrics(false);
+        }
+      }
+      fetchIapMetrics();
     }
   }, [isAuthenticated]);
 
@@ -465,7 +490,79 @@ export default function MasterAdminHomePage() {
             </div>
           </section>
 
-          {/* Card 4: DATA & EXPORTS */}
+          {/* Card 4: IAP ALS-BLS NOMINATIONS */}
+          <section className="rounded-2xl bg-white p-6 sm:p-7 border border-slate-200 shadow-xs space-y-5 hover:border-sky-400/80 transition flex flex-col justify-between">
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2.5">
+                  <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-sky-50 border border-sky-200 text-sky-900 text-xl font-bold">
+                    🏅
+                  </span>
+                  <div>
+                    <h2 className="text-lg font-black text-slate-900 tracking-tight">
+                      IAP ALS–BLS Nominations
+                    </h2>
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-sky-800">
+                      Executive &amp; Scientific Boards
+                    </span>
+                  </div>
+                </div>
+                <span className="rounded-md bg-slate-100 text-slate-800 border border-slate-200 px-2 py-0.5 text-[10px] font-bold">
+                  {loadingIapMetrics
+                    ? "..."
+                    : iapMetrics?.portalOpen
+                    ? "Open"
+                    : "Closed"}
+                </span>
+              </div>
+
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Verify ALS instructor credentials, compare Executive and Scientific Board applicants, manage shortlisting, and export review sheets.
+              </p>
+
+              <div className="grid grid-cols-3 gap-2 pt-1 text-xs">
+                <div className="p-2 rounded-xl bg-slate-50 border border-slate-200 text-slate-700">
+                  <span className="text-[10px] font-bold uppercase text-slate-500 block">
+                    Applicants
+                  </span>
+                  <span className="font-black text-slate-900 text-sm">
+                    {loadingIapMetrics ? "—" : iapMetrics?.totalUniqueApplicants ?? "—"}
+                  </span>
+                </div>
+                <div className="p-2 rounded-xl bg-slate-50 border border-slate-200 text-slate-700">
+                  <span className="text-[10px] font-bold uppercase text-slate-500 block">
+                    Positions
+                  </span>
+                  <span className="font-black text-slate-900 text-sm">
+                    {loadingIapMetrics ? "—" : iapMetrics?.totalPositionNominations ?? "—"}
+                  </span>
+                </div>
+                <div className="p-2 rounded-xl bg-slate-50 border border-slate-200 text-slate-700">
+                  <span className="text-[10px] font-bold uppercase text-slate-500 block">
+                    Shortlisted
+                  </span>
+                  <span className="font-black text-teal-800 text-sm">
+                    {loadingIapMetrics ? "—" : iapMetrics?.shortlistedCandidates ?? "—"}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div className="space-y-2.5 pt-3 border-t border-slate-100">
+              <Link
+                href="/admin/iap-als-bls/nominations"
+                className="w-full flex items-center justify-between p-3 rounded-xl bg-slate-50 hover:bg-sky-50/80 border border-slate-200 hover:border-sky-300 text-xs font-bold text-slate-800 hover:text-sky-950 transition group"
+              >
+                <div className="flex items-center gap-2">
+                  <span>📋</span>
+                  <span>Nominations Screening Console</span>
+                </div>
+                <span className="text-slate-400 group-hover:text-sky-700 transition">→</span>
+              </Link>
+            </div>
+          </section>
+
+          {/* Card 5: DATA & EXPORTS */}
           <section id="exports" className="rounded-2xl bg-white p-6 sm:p-7 border border-slate-200 shadow-xs space-y-5 hover:border-slate-400 transition flex flex-col justify-between scroll-mt-20">
             <div className="space-y-3">
               <div className="flex items-center justify-between">
