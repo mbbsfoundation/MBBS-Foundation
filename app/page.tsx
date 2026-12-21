@@ -3,6 +3,9 @@ import { Metadata } from "next";
 import Link from "next/link";
 import Image from "next/image";
 import HomePhotoMarquee from "@/components/HomePhotoMarquee";
+import { isNominationsPortalOpen } from "@/lib/iap-als-bls/portalConfig";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "MBBS Foundation | Online Learning Programme & Medical Education Guide",
@@ -92,8 +95,35 @@ export default function Home() {
     },
   ];
 
+  const showNominationsBanner = isNominationsPortalOpen();
+
   return (
     <main className="min-h-screen bg-white text-slate-900 font-sans">
+      {showNominationsBanner && (
+        <section
+          aria-label="IAP ALS–BLS Group Self-Nominations Announcement"
+          className="border-b border-sky-200 bg-gradient-to-r from-sky-50 via-blue-50/90 to-sky-50 py-2.5 sm:py-3"
+        >
+          <div className="mx-auto max-w-7xl xl:max-w-[1400px] px-4 sm:px-6 lg:px-8">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-4">
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm">
+                <span className="inline-flex items-center rounded-md bg-[#0f2942] px-2.5 py-0.5 text-xs font-bold tracking-wide text-white shrink-0">
+                  IAP ALS–BLS Group
+                </span>
+                <p className="font-semibold text-[#0f2942] leading-snug">
+                  Self-Nominations — Executive Board &amp; Scientific Board
+                </p>
+              </div>
+              <Link
+                href="/iap-als-bls/self-nomination"
+                className="inline-flex items-center justify-center rounded-lg bg-[#0f2942] hover:bg-[#173b5e] px-4 py-2 text-xs sm:text-sm font-bold text-white shadow-2xs transition whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                Submit Self-Nomination
+              </Link>
+            </div>
+          </div>
+        </section>
+      )}
       {/* =================================================================== */}
       {/* 1. PRIMARY HOMEPAGE HERO — ONLINE LEARNING PROGRAMME                */}
       {/* =================================================================== */}
