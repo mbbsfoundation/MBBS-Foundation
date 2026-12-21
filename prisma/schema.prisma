@@ -1278,6 +1278,68 @@ model IAPAlsBlsReviewAuditLog {
   @@index([positionPreferenceId, createdAt])
 }
 
+model IAPAlsBlsInstructorRegistry {
+  id                       String    @id @default(cuid())
+  registryKey              String    @unique
+  instructorId             String?   @unique
+  idStatus                 String
+  category                 String
+  credentialTitle          String?
+  certificateName          String?
+  legacyName               String?
+  formName                 String?
+  currentDesignation       String?
+  institution              String?
+  state                    String?
+  district                 String?
+  currentZone              String?
+  idZone                   String?
+  idYear                   Int?
+  credentialDate           String?
+  datePrecision            String?
+  yearBasis                String?
+  reportedDate             String?
+  reportedZone             String?
+  reportedCategory         String?
+  normalizedEmail          String?   @unique
+  rawEmail                 String?
+  mobile                   String?
+  addressPrivate           String?
+  officeBearerRole         String?
+  centreDetails            String?
+  photoUrl                 String?
+  verificationKey          String?   @unique
+  credentialRelease        String?
+  publicSearchStatus       String?
+  reviewRequired           Boolean   @default(false)
+  reviewReason             String?
+  matchMethod              String?
+  legacyId                 String?
+  sourceResponseRows       String?
+  lastResponseAt           String?
+  legacySource             String?
+  reviewDecision           String?
+  reviewCorrection         String?
+  idLocked                 Boolean   @default(false)
+  approvalBasis            String?
+  idFinalizedOn            String?
+  nominationLookupEligible Boolean   @default(false)
+  profileUpdateRequired    Boolean   @default(false)
+  profileUpdateFields      String?
+
+  // Priority 2 protection & provenance metadata (non-breaking additive)
+  userConfirmedAt          DateTime?
+  userConfirmedFields      Json?
+  historicalAliases        Json?
+  sourceSnapshotLabel      String?
+
+  createdAt                DateTime  @default(now())
+  updatedAt                DateTime  @updatedAt
+
+  @@index([normalizedEmail, category, idLocked, nominationLookupEligible])
+  @@index([category, idLocked])
+}
+
 
 
 
