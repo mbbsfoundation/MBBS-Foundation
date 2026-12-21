@@ -937,11 +937,15 @@ export default function IapAlsBlsNominationsAdminPage() {
               <option value="isFirstPreference">First Preference</option>
               <option value="yearBecameAlsInstructor">Year Became ALS Instructor</option>
               <option value="yearsActiveAlsInstructor">Years Active Instructor</option>
-              <option value="alsInstructorCoursesLifetime">Instructor Courses (Lifetime)</option>
-              <option value="alsInstructorCoursesLast2Years">Instructor Courses (2yr)</option>
-              <option value="alsDirectorCoursesLifetime">Director Courses (Lifetime)</option>
-              <option value="alsCoordinatorCoursesLifetime">Coordinator Courses (Lifetime)</option>
-              <option value="cprBlsAwarenessProgrammesLast2Years">CPR/BLS Programmes (2yr)</option>
+              <option value="alsInstructorCoursesLifetime">ALS Instructor Courses (Lifetime)</option>
+              <option value="alsInstructorCoursesLast2Years">ALS Instructor Courses (2yr)</option>
+              <option value="alsDirectorCoursesLifetime">ALS Director Courses (Lifetime)</option>
+              <option value="alsCoordinatorCoursesLifetime">ALS Coordinator Courses (Lifetime)</option>
+              <option value="cprBlsProviderCoursesLifetime">CPR/BLS Provider Courses (Lifetime)</option>
+              <option value="cprBlsProviderCoursesLast2Years">CPR/BLS Provider Courses (2yr)</option>
+              <option value="cprBlsMassAwarenessCoursesLifetime">CPR/BLS Mass Awareness (Lifetime)</option>
+              <option value="cprBlsMassAwarenessCoursesLast2Years">CPR/BLS Mass Awareness (2yr)</option>
+              <option value="cprBlsAwarenessProgrammesLast2Years">Legacy Combined CPR/BLS (2yr)</option>
             </select>
             <button
               type="button"

@@ -548,41 +548,73 @@ export default function NominationProfileModal({
               {applicant.courseContribution && (
                 <section className="space-y-3">
                   <h3 className="text-xs font-bold uppercase tracking-wider text-[#0f2942] border-b border-slate-200 pb-1.5">
-                    ALS Training &amp; Organizational Contributions (Overlapping Roles Kept Separate)
+                    Training &amp; Organizational Contributions (Overlapping Roles Kept Separate)
                   </h3>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
                     <div className="rounded-lg border border-slate-200 p-2.5">
-                      <span className="text-slate-500 block">Years Active</span>
+                      <span className="text-slate-500 block">
+                        Years of Active ALS Instructor Contribution
+                      </span>
                       <span className="font-bold text-slate-900 text-sm">
                         {applicant.courseContribution.yearsActiveAlsInstructor} yrs
                       </span>
                     </div>
                     <div className="rounded-lg border border-slate-200 p-2.5">
-                      <span className="text-slate-500 block">Instructor (Life / 2yr)</span>
+                      <span className="text-slate-500 block">
+                        ALS Courses Conducted (as Instructor)
+                      </span>
                       <span className="font-bold text-slate-900 text-sm">
-                        {applicant.courseContribution.alsInstructorCoursesLifetime} /{" "}
+                        Lifetime: {applicant.courseContribution.alsInstructorCoursesLifetime} &bull; 2yr:{" "}
                         {applicant.courseContribution.alsInstructorCoursesLast2Years}
                       </span>
                     </div>
                     <div className="rounded-lg border border-slate-200 p-2.5">
-                      <span className="text-slate-500 block">Director (Life / 2yr)</span>
+                      <span className="text-slate-500 block">
+                        ALS Courses Conducted (as Course Director)
+                      </span>
                       <span className="font-bold text-slate-900 text-sm">
-                        {applicant.courseContribution.alsDirectorCoursesLifetime} /{" "}
+                        Lifetime: {applicant.courseContribution.alsDirectorCoursesLifetime} &bull; 2yr:{" "}
                         {applicant.courseContribution.alsDirectorCoursesLast2Years}
                       </span>
                     </div>
                     <div className="rounded-lg border border-slate-200 p-2.5">
-                      <span className="text-slate-500 block">Coordinator (Life / 2yr)</span>
+                      <span className="text-slate-500 block">
+                        ALS Courses Conducted (as Course Coordinator)
+                      </span>
                       <span className="font-bold text-slate-900 text-sm">
-                        {applicant.courseContribution.alsCoordinatorCoursesLifetime} /{" "}
+                        Lifetime: {applicant.courseContribution.alsCoordinatorCoursesLifetime} &bull; 2yr:{" "}
                         {applicant.courseContribution.alsCoordinatorCoursesLast2Years}
                       </span>
                     </div>
+                    <div className="rounded-lg border border-slate-200 p-2.5">
+                      <span className="text-slate-500 block">
+                        CPR/BLS Provider Courses Conducted (as Course Coordinator)
+                      </span>
+                      <span className="font-bold text-slate-900 text-sm">
+                        {applicant.courseContribution.cprBlsProviderCoursesLifetime !== null &&
+                        applicant.courseContribution.cprBlsProviderCoursesLast2Years !== null
+                          ? `Lifetime: ${applicant.courseContribution.cprBlsProviderCoursesLifetime} • 2yr: ${applicant.courseContribution.cprBlsProviderCoursesLast2Years}`
+                          : "—"}
+                      </span>
+                    </div>
+                    <div className="rounded-lg border border-slate-200 p-2.5">
+                      <span className="text-slate-500 block">
+                        CPR/BLS Mass Awareness Courses Conducted (as Course Coordinator)
+                      </span>
+                      <span className="font-bold text-slate-900 text-sm">
+                        {applicant.courseContribution.cprBlsMassAwarenessCoursesLifetime !== null &&
+                        applicant.courseContribution.cprBlsMassAwarenessCoursesLast2Years !== null
+                          ? `Lifetime: ${applicant.courseContribution.cprBlsMassAwarenessCoursesLifetime} • 2yr: ${applicant.courseContribution.cprBlsMassAwarenessCoursesLast2Years}`
+                          : "—"}
+                      </span>
+                    </div>
                   </div>
-                  <p className="text-xs text-slate-700">
-                    <strong>CPR/BLS Awareness Programmes (preceding 2 years):</strong>{" "}
-                    {applicant.courseContribution.cprBlsAwarenessProgrammesLast2Years}
-                  </p>
+                  {applicant.courseContribution.cprBlsAwarenessProgrammesLast2Years !== null && (
+                    <p className="rounded-lg border border-amber-200 bg-amber-50/70 px-3 py-2 text-xs text-amber-900">
+                      <strong>Legacy Combined CPR/BLS Programmes (Preceding 2 Years):</strong>{" "}
+                      {applicant.courseContribution.cprBlsAwarenessProgrammesLast2Years}
+                    </p>
+                  )}
                   {applicant.courseContribution.otherOrganizationalContributions && (
                     <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-800">
                       <strong className="block text-slate-600 mb-1">

@@ -104,7 +104,7 @@ export function ExecutiveComparisonTable({
             <th className="px-3 py-3">Leadership &amp; Tenure</th>
             <th className="px-3 py-3">
               <SortButton
-                label="Instructor (Life/2yr)"
+                label="ALS Instructor (Life/2yr)"
                 field="alsInstructorCoursesLifetime"
                 currentSortBy={sortBy}
                 currentSortDir={sortDir}
@@ -113,7 +113,7 @@ export function ExecutiveComparisonTable({
             </th>
             <th className="px-3 py-3">
               <SortButton
-                label="Director (Life/2yr)"
+                label="ALS Director (Life/2yr)"
                 field="alsDirectorCoursesLifetime"
                 currentSortBy={sortBy}
                 currentSortDir={sortDir}
@@ -122,7 +122,7 @@ export function ExecutiveComparisonTable({
             </th>
             <th className="px-3 py-3">
               <SortButton
-                label="Coord. (Life/2yr)"
+                label="ALS Coord. (Life/2yr)"
                 field="alsCoordinatorCoursesLifetime"
                 currentSortBy={sortBy}
                 currentSortDir={sortDir}
@@ -131,8 +131,17 @@ export function ExecutiveComparisonTable({
             </th>
             <th className="px-3 py-3">
               <SortButton
-                label="CPR/BLS (2yr)"
-                field="cprBlsAwarenessProgrammesLast2Years"
+                label="CPR/BLS Provider (Life/2yr)"
+                field="cprBlsProviderCoursesLifetime"
+                currentSortBy={sortBy}
+                currentSortDir={sortDir}
+                onSort={onSort}
+              />
+            </th>
+            <th className="px-3 py-3">
+              <SortButton
+                label="CPR/BLS Awareness (Life/2yr)"
+                field="cprBlsMassAwarenessCoursesLifetime"
                 currentSortBy={sortBy}
                 currentSortDir={sortDir}
                 onSort={onSort}
@@ -201,7 +210,27 @@ export function ExecutiveComparisonTable({
                     : "—"}
                 </td>
                 <td className="px-3 py-3 tabular-nums font-semibold">
-                  {cc ? cc.cprBlsAwarenessProgrammesLast2Years : "—"}
+                  {cc &&
+                  cc.cprBlsProviderCoursesLifetime !== null &&
+                  cc.cprBlsProviderCoursesLast2Years !== null
+                    ? `${cc.cprBlsProviderCoursesLifetime} / ${cc.cprBlsProviderCoursesLast2Years}`
+                    : "—"}
+                </td>
+                <td className="px-3 py-3 tabular-nums font-semibold">
+                  {cc &&
+                  cc.cprBlsMassAwarenessCoursesLifetime !== null &&
+                  cc.cprBlsMassAwarenessCoursesLast2Years !== null ? (
+                    `${cc.cprBlsMassAwarenessCoursesLifetime} / ${cc.cprBlsMassAwarenessCoursesLast2Years}`
+                  ) : cc && cc.cprBlsAwarenessProgrammesLast2Years !== null ? (
+                    <span
+                      className="text-[11px] font-medium text-slate-600"
+                      title="Preserved legacy combined count"
+                    >
+                      Legacy (2yr): {cc.cprBlsAwarenessProgrammesLast2Years}
+                    </span>
+                  ) : (
+                    "—"
+                  )}
                 </td>
                 <td className="px-3 py-3 space-y-1">
                   <div>

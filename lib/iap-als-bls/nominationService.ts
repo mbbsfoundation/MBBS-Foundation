@@ -399,8 +399,15 @@ export async function submitSelfNomination(
                 data.courseContribution.alsCoordinatorCoursesLifetime,
               alsCoordinatorCoursesLast2Years:
                 data.courseContribution.alsCoordinatorCoursesLast2Years,
-              cprBlsAwarenessProgrammesLast2Years:
-                data.courseContribution.cprBlsAwarenessProgrammesLast2Years,
+              cprBlsProviderCoursesLifetime:
+                data.courseContribution.cprBlsProviderCoursesLifetime,
+              cprBlsProviderCoursesLast2Years:
+                data.courseContribution.cprBlsProviderCoursesLast2Years,
+              cprBlsMassAwarenessCoursesLifetime:
+                data.courseContribution.cprBlsMassAwarenessCoursesLifetime,
+              cprBlsMassAwarenessCoursesLast2Years:
+                data.courseContribution.cprBlsMassAwarenessCoursesLast2Years,
+              cprBlsAwarenessProgrammesLast2Years: null,
               otherOrganizationalContributions:
                 data.courseContribution.otherOrganizationalContributions,
             },

@@ -54,7 +54,10 @@ const INITIAL_FORM_STATE: NominationFormPayload = {
   alsDirectorCoursesLast2Years: "",
   alsCoordinatorCoursesLifetime: "",
   alsCoordinatorCoursesLast2Years: "",
-  cprBlsAwarenessProgrammesLast2Years: "",
+  cprBlsProviderCoursesLifetime: "",
+  cprBlsProviderCoursesLast2Years: "",
+  cprBlsMassAwarenessCoursesLifetime: "",
+  cprBlsMassAwarenessCoursesLast2Years: "",
   otherOrganizationalContributions: "",
 
   scientificPathway: "",
@@ -805,7 +808,7 @@ export default function SelfNominationForm({
               <h3 className="text-sm font-bold uppercase tracking-wider text-[#0f2942] border-b border-slate-200 pb-2 mb-3">
                 Section D &mdash; Executive Board Experience
               </h3>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm mb-3">
+              <div className="mb-3 max-w-sm">
                 <div className="rounded-lg border border-slate-200 p-3">
                   <span className="text-xs text-slate-500 block">
                     Years of active contribution as ALS instructor
@@ -814,40 +817,52 @@ export default function SelfNominationForm({
                     {form.yearsActiveAlsInstructor} years
                   </span>
                 </div>
-                <div className="rounded-lg border border-slate-200 p-3">
-                  <span className="text-xs text-slate-500 block">
-                    CPR/BLS training or awareness programmes (preceding 2 years)
-                  </span>
-                  <span className="font-bold text-slate-900">
-                    {form.cprBlsAwarenessProgrammesLast2Years}
-                  </span>
-                </div>
               </div>
 
               <div className="overflow-x-auto rounded-lg border border-slate-200">
                 <table className="min-w-full text-left text-xs sm:text-sm">
                   <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
                     <tr>
-                      <th className="px-3.5 py-2.5 font-semibold">Course Role</th>
+                      <th className="px-3.5 py-2.5 font-semibold">Course / Role</th>
                       <th className="px-3.5 py-2.5 font-semibold">Total Lifetime</th>
                       <th className="px-3.5 py-2.5 font-semibold">Preceding 2 Years</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-200 text-slate-800">
                     <tr>
-                      <td className="px-3.5 py-2.5 font-medium">ALS Instructor</td>
+                      <td className="px-3.5 py-2.5 font-medium">
+                        ALS Courses Conducted (as Instructor)
+                      </td>
                       <td className="px-3.5 py-2.5">{form.alsInstructorCoursesLifetime}</td>
                       <td className="px-3.5 py-2.5">{form.alsInstructorCoursesLast2Years}</td>
                     </tr>
                     <tr>
-                      <td className="px-3.5 py-2.5 font-medium">Course Director</td>
+                      <td className="px-3.5 py-2.5 font-medium">
+                        ALS Courses Conducted (as Course Director)
+                      </td>
                       <td className="px-3.5 py-2.5">{form.alsDirectorCoursesLifetime}</td>
                       <td className="px-3.5 py-2.5">{form.alsDirectorCoursesLast2Years}</td>
                     </tr>
                     <tr>
-                      <td className="px-3.5 py-2.5 font-medium">Course Coordinator</td>
+                      <td className="px-3.5 py-2.5 font-medium">
+                        ALS Courses Conducted (as Course Coordinator)
+                      </td>
                       <td className="px-3.5 py-2.5">{form.alsCoordinatorCoursesLifetime}</td>
                       <td className="px-3.5 py-2.5">{form.alsCoordinatorCoursesLast2Years}</td>
+                    </tr>
+                    <tr>
+                      <td className="px-3.5 py-2.5 font-medium">
+                        CPR/BLS Provider Courses Conducted (as Course Coordinator)
+                      </td>
+                      <td className="px-3.5 py-2.5">{form.cprBlsProviderCoursesLifetime}</td>
+                      <td className="px-3.5 py-2.5">{form.cprBlsProviderCoursesLast2Years}</td>
+                    </tr>
+                    <tr>
+                      <td className="px-3.5 py-2.5 font-medium">
+                        CPR/BLS Mass Awareness Courses Conducted (as Course Coordinator)
+                      </td>
+                      <td className="px-3.5 py-2.5">{form.cprBlsMassAwarenessCoursesLifetime}</td>
+                      <td className="px-3.5 py-2.5">{form.cprBlsMassAwarenessCoursesLast2Years}</td>
                     </tr>
                   </tbody>
                 </table>
@@ -1745,183 +1760,76 @@ export default function SelfNominationForm({
           </div>
 
           <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-4 space-y-4">
-            <p className="text-xs text-slate-600">
-              Note: Preceding two-year figures must not exceed your corresponding lifetime contribution. Counts across roles may reflect overlapping participation in the same courses and are recorded independently.
-            </p>
-
-            {/* Criterion 1: Instructor */}
-            <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-start pt-2 border-t border-slate-200/80">
-              <div className="sm:col-span-6">
-                <p className="text-sm font-semibold text-slate-800">
-                  ALS courses contributed to as instructor{" "}
-                  <span className="text-red-600">*</span>
-                </p>
+            {(
+              [
+                {
+                  label: "ALS Courses Conducted (as Instructor)",
+                  lifeKey: "alsInstructorCoursesLifetime",
+                  last2Key: "alsInstructorCoursesLast2Years",
+                },
+                {
+                  label: "ALS Courses Conducted (as Course Director)",
+                  lifeKey: "alsDirectorCoursesLifetime",
+                  last2Key: "alsDirectorCoursesLast2Years",
+                },
+                {
+                  label: "ALS Courses Conducted (as Course Coordinator)",
+                  lifeKey: "alsCoordinatorCoursesLifetime",
+                  last2Key: "alsCoordinatorCoursesLast2Years",
+                },
+                {
+                  label: "CPR/BLS Provider Courses Conducted (as Course Coordinator)",
+                  lifeKey: "cprBlsProviderCoursesLifetime",
+                  last2Key: "cprBlsProviderCoursesLast2Years",
+                },
+                {
+                  label: "CPR/BLS Mass Awareness Courses Conducted (as Course Coordinator)",
+                  lifeKey: "cprBlsMassAwarenessCoursesLifetime",
+                  last2Key: "cprBlsMassAwarenessCoursesLast2Years",
+                },
+              ] as const
+            ).map((item, idx) => (
+              <div
+                key={item.lifeKey}
+                className={`grid grid-cols-1 sm:grid-cols-12 gap-3 items-start ${
+                  idx > 0 ? "pt-3 border-t border-slate-200/80" : ""
+                }`}
+              >
+                <div className="sm:col-span-6">
+                  <p className="text-sm font-semibold text-slate-800">
+                    {item.label} <span className="text-red-600">*</span>
+                  </p>
+                </div>
+                <div className="sm:col-span-3">
+                  <label className="block text-xs font-medium text-slate-600 mb-1">
+                    Total lifetime
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={form[item.lifeKey]}
+                    onChange={(e) => updateField(item.lifeKey, e.target.value)}
+                    placeholder="0"
+                    className={inputClasses(Boolean(fieldErrors[item.lifeKey]))}
+                  />
+                  <FieldError message={fieldErrors[item.lifeKey]} />
+                </div>
+                <div className="sm:col-span-3">
+                  <label className="block text-xs font-medium text-slate-600 mb-1">
+                    Preceding 2 years
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={form[item.last2Key]}
+                    onChange={(e) => updateField(item.last2Key, e.target.value)}
+                    placeholder="0"
+                    className={inputClasses(Boolean(fieldErrors[item.last2Key]))}
+                  />
+                  <FieldError message={fieldErrors[item.last2Key]} />
+                </div>
               </div>
-              <div className="sm:col-span-3">
-                <label className="block text-xs font-medium text-slate-600 mb-1">
-                  Total lifetime
-                </label>
-                <input
-                  type="number"
-                  min={0}
-                  value={form.alsInstructorCoursesLifetime}
-                  onChange={(e) =>
-                    updateField("alsInstructorCoursesLifetime", e.target.value)
-                  }
-                  placeholder="0"
-                  className={inputClasses(
-                    Boolean(fieldErrors.alsInstructorCoursesLifetime)
-                  )}
-                />
-                <FieldError message={fieldErrors.alsInstructorCoursesLifetime} />
-              </div>
-              <div className="sm:col-span-3">
-                <label className="block text-xs font-medium text-slate-600 mb-1">
-                  Preceding 2 years
-                </label>
-                <input
-                  type="number"
-                  min={0}
-                  value={form.alsInstructorCoursesLast2Years}
-                  onChange={(e) =>
-                    updateField("alsInstructorCoursesLast2Years", e.target.value)
-                  }
-                  placeholder="0"
-                  className={inputClasses(
-                    Boolean(fieldErrors.alsInstructorCoursesLast2Years)
-                  )}
-                />
-                <FieldError
-                  message={fieldErrors.alsInstructorCoursesLast2Years}
-                />
-              </div>
-            </div>
-
-            {/* Criterion 2: Course Director */}
-            <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-start pt-3 border-t border-slate-200/80">
-              <div className="sm:col-span-6">
-                <p className="text-sm font-semibold text-slate-800">
-                  ALS courses conducted as course director{" "}
-                  <span className="text-red-600">*</span>
-                </p>
-              </div>
-              <div className="sm:col-span-3">
-                <label className="block text-xs font-medium text-slate-600 mb-1">
-                  Total lifetime
-                </label>
-                <input
-                  type="number"
-                  min={0}
-                  value={form.alsDirectorCoursesLifetime}
-                  onChange={(e) =>
-                    updateField("alsDirectorCoursesLifetime", e.target.value)
-                  }
-                  placeholder="0"
-                  className={inputClasses(
-                    Boolean(fieldErrors.alsDirectorCoursesLifetime)
-                  )}
-                />
-                <FieldError message={fieldErrors.alsDirectorCoursesLifetime} />
-              </div>
-              <div className="sm:col-span-3">
-                <label className="block text-xs font-medium text-slate-600 mb-1">
-                  Preceding 2 years
-                </label>
-                <input
-                  type="number"
-                  min={0}
-                  value={form.alsDirectorCoursesLast2Years}
-                  onChange={(e) =>
-                    updateField("alsDirectorCoursesLast2Years", e.target.value)
-                  }
-                  placeholder="0"
-                  className={inputClasses(
-                    Boolean(fieldErrors.alsDirectorCoursesLast2Years)
-                  )}
-                />
-                <FieldError message={fieldErrors.alsDirectorCoursesLast2Years} />
-              </div>
-            </div>
-
-            {/* Criterion 3: Course Coordinator */}
-            <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-start pt-3 border-t border-slate-200/80">
-              <div className="sm:col-span-6">
-                <p className="text-sm font-semibold text-slate-800">
-                  ALS courses organized as course coordinator{" "}
-                  <span className="text-red-600">*</span>
-                </p>
-              </div>
-              <div className="sm:col-span-3">
-                <label className="block text-xs font-medium text-slate-600 mb-1">
-                  Total lifetime
-                </label>
-                <input
-                  type="number"
-                  min={0}
-                  value={form.alsCoordinatorCoursesLifetime}
-                  onChange={(e) =>
-                    updateField("alsCoordinatorCoursesLifetime", e.target.value)
-                  }
-                  placeholder="0"
-                  className={inputClasses(
-                    Boolean(fieldErrors.alsCoordinatorCoursesLifetime)
-                  )}
-                />
-                <FieldError message={fieldErrors.alsCoordinatorCoursesLifetime} />
-              </div>
-              <div className="sm:col-span-3">
-                <label className="block text-xs font-medium text-slate-600 mb-1">
-                  Preceding 2 years
-                </label>
-                <input
-                  type="number"
-                  min={0}
-                  value={form.alsCoordinatorCoursesLast2Years}
-                  onChange={(e) =>
-                    updateField(
-                      "alsCoordinatorCoursesLast2Years",
-                      e.target.value
-                    )
-                  }
-                  placeholder="0"
-                  className={inputClasses(
-                    Boolean(fieldErrors.alsCoordinatorCoursesLast2Years)
-                  )}
-                />
-                <FieldError
-                  message={fieldErrors.alsCoordinatorCoursesLast2Years}
-                />
-              </div>
-            </div>
-          </div>
-
-          <div className="max-w-md">
-            <label
-              htmlFor="cprBlsAwarenessProgrammesLast2Years"
-              className="block text-sm font-semibold text-slate-800 mb-1.5"
-            >
-              Number of CPR/BLS training or awareness programmes contributed to during the preceding two years{" "}
-              <span className="text-red-600">*</span>
-            </label>
-            <input
-              id="cprBlsAwarenessProgrammesLast2Years"
-              type="number"
-              min={0}
-              value={form.cprBlsAwarenessProgrammesLast2Years}
-              onChange={(e) =>
-                updateField(
-                  "cprBlsAwarenessProgrammesLast2Years",
-                  e.target.value
-                )
-              }
-              placeholder="0"
-              className={inputClasses(
-                Boolean(fieldErrors.cprBlsAwarenessProgrammesLast2Years)
-              )}
-            />
-            <FieldError
-              message={fieldErrors.cprBlsAwarenessProgrammesLast2Years}
-            />
+            ))}
           </div>
 
           <div>

@@ -61,7 +61,10 @@ export interface NominationFormPayload {
   alsDirectorCoursesLast2Years: string;
   alsCoordinatorCoursesLifetime: string;
   alsCoordinatorCoursesLast2Years: string;
-  cprBlsAwarenessProgrammesLast2Years: string;
+  cprBlsProviderCoursesLifetime: string;
+  cprBlsProviderCoursesLast2Years: string;
+  cprBlsMassAwarenessCoursesLifetime: string;
+  cprBlsMassAwarenessCoursesLast2Years: string;
   otherOrganizationalContributions: string;
 
   // Section E — Scientific Board Experience
@@ -119,7 +122,10 @@ export interface SanitizedNominationData {
     alsDirectorCoursesLast2Years: number;
     alsCoordinatorCoursesLifetime: number;
     alsCoordinatorCoursesLast2Years: number;
-    cprBlsAwarenessProgrammesLast2Years: number;
+    cprBlsProviderCoursesLifetime: number;
+    cprBlsProviderCoursesLast2Years: number;
+    cprBlsMassAwarenessCoursesLifetime: number;
+    cprBlsMassAwarenessCoursesLast2Years: number;
     otherOrganizationalContributions: string | null;
   } | null;
 
@@ -452,7 +458,10 @@ export function validateNominationPayload(
     const dir2Yr = parseNonNegativeInt(payload.alsDirectorCoursesLast2Years);
     const coordLife = parseNonNegativeInt(payload.alsCoordinatorCoursesLifetime);
     const coord2Yr = parseNonNegativeInt(payload.alsCoordinatorCoursesLast2Years);
-    const cpr2Yr = parseNonNegativeInt(payload.cprBlsAwarenessProgrammesLast2Years);
+    const cprProvLife = parseNonNegativeInt(payload.cprBlsProviderCoursesLifetime);
+    const cprProv2Yr = parseNonNegativeInt(payload.cprBlsProviderCoursesLast2Years);
+    const cprMassLife = parseNonNegativeInt(payload.cprBlsMassAwarenessCoursesLifetime);
+    const cprMass2Yr = parseNonNegativeInt(payload.cprBlsMassAwarenessCoursesLast2Years);
 
     if (yearsActive === null) {
       addError(
@@ -461,65 +470,68 @@ export function validateNominationPayload(
       );
     }
 
-    if (instLife === null) {
-      addError(
-        "alsInstructorCoursesLifetime",
-        "Enter a valid whole number (0 or more) for lifetime ALS instructor courses."
-      );
-    }
-    if (inst2Yr === null) {
-      addError(
-        "alsInstructorCoursesLast2Years",
-        "Enter a valid whole number (0 or more) for preceding 2-year ALS instructor courses."
-      );
-    } else if (instLife !== null && inst2Yr > instLife) {
-      addError(
-        "alsInstructorCoursesLast2Years",
-        "Preceding 2-year ALS instructor courses cannot exceed total lifetime contribution."
-      );
-    }
+    const coursePairs: Array<{
+      lifeKey: string;
+      last2Key: string;
+      lifeVal: number | null;
+      last2Val: number | null;
+      label: string;
+    }> = [
+      {
+        lifeKey: "alsInstructorCoursesLifetime",
+        last2Key: "alsInstructorCoursesLast2Years",
+        lifeVal: instLife,
+        last2Val: inst2Yr,
+        label: "ALS Courses Conducted (as Instructor)",
+      },
+      {
+        lifeKey: "alsDirectorCoursesLifetime",
+        last2Key: "alsDirectorCoursesLast2Years",
+        lifeVal: dirLife,
+        last2Val: dir2Yr,
+        label: "ALS Courses Conducted (as Course Director)",
+      },
+      {
+        lifeKey: "alsCoordinatorCoursesLifetime",
+        last2Key: "alsCoordinatorCoursesLast2Years",
+        lifeVal: coordLife,
+        last2Val: coord2Yr,
+        label: "ALS Courses Conducted (as Course Coordinator)",
+      },
+      {
+        lifeKey: "cprBlsProviderCoursesLifetime",
+        last2Key: "cprBlsProviderCoursesLast2Years",
+        lifeVal: cprProvLife,
+        last2Val: cprProv2Yr,
+        label: "CPR/BLS Provider Courses Conducted (as Course Coordinator)",
+      },
+      {
+        lifeKey: "cprBlsMassAwarenessCoursesLifetime",
+        last2Key: "cprBlsMassAwarenessCoursesLast2Years",
+        lifeVal: cprMassLife,
+        last2Val: cprMass2Yr,
+        label: "CPR/BLS Mass Awareness Courses Conducted (as Course Coordinator)",
+      },
+    ];
 
-    if (dirLife === null) {
-      addError(
-        "alsDirectorCoursesLifetime",
-        "Enter a valid whole number (0 or more) for lifetime courses conducted as course director."
-      );
-    }
-    if (dir2Yr === null) {
-      addError(
-        "alsDirectorCoursesLast2Years",
-        "Enter a valid whole number (0 or more) for preceding 2-year courses conducted as course director."
-      );
-    } else if (dirLife !== null && dir2Yr > dirLife) {
-      addError(
-        "alsDirectorCoursesLast2Years",
-        "Preceding 2-year course director count cannot exceed total lifetime contribution."
-      );
-    }
-
-    if (coordLife === null) {
-      addError(
-        "alsCoordinatorCoursesLifetime",
-        "Enter a valid whole number (0 or more) for lifetime courses organized as course coordinator."
-      );
-    }
-    if (coord2Yr === null) {
-      addError(
-        "alsCoordinatorCoursesLast2Years",
-        "Enter a valid whole number (0 or more) for preceding 2-year courses organized as course coordinator."
-      );
-    } else if (coordLife !== null && coord2Yr > coordLife) {
-      addError(
-        "alsCoordinatorCoursesLast2Years",
-        "Preceding 2-year course coordinator count cannot exceed total lifetime contribution."
-      );
-    }
-
-    if (cpr2Yr === null) {
-      addError(
-        "cprBlsAwarenessProgrammesLast2Years",
-        "Enter a valid whole number (0 or more) for CPR/BLS training or awareness programmes."
-      );
+    for (const pair of coursePairs) {
+      if (pair.lifeVal === null) {
+        addError(
+          pair.lifeKey,
+          `Enter a valid whole number (0 or more) for total lifetime ${pair.label}.`
+        );
+      }
+      if (pair.last2Val === null) {
+        addError(
+          pair.last2Key,
+          `Enter a valid whole number (0 or more) for preceding 2 years ${pair.label}.`
+        );
+      } else if (pair.lifeVal !== null && pair.last2Val > pair.lifeVal) {
+        addError(
+          pair.last2Key,
+          `Preceding 2-year count for ${pair.label} cannot exceed total lifetime contribution.`
+        );
+      }
     }
 
     const otherOrg = (payload.otherOrganizationalContributions || "").trim();
@@ -541,7 +553,10 @@ export function validateNominationPayload(
       dir2Yr !== null &&
       coordLife !== null &&
       coord2Yr !== null &&
-      cpr2Yr !== null
+      cprProvLife !== null &&
+      cprProv2Yr !== null &&
+      cprMassLife !== null &&
+      cprMass2Yr !== null
     ) {
       courseContribution = {
         yearsActiveAlsInstructor: yearsActive,
@@ -551,7 +566,10 @@ export function validateNominationPayload(
         alsDirectorCoursesLast2Years: dir2Yr,
         alsCoordinatorCoursesLifetime: coordLife,
         alsCoordinatorCoursesLast2Years: coord2Yr,
-        cprBlsAwarenessProgrammesLast2Years: cpr2Yr,
+        cprBlsProviderCoursesLifetime: cprProvLife,
+        cprBlsProviderCoursesLast2Years: cprProv2Yr,
+        cprBlsMassAwarenessCoursesLifetime: cprMassLife,
+        cprBlsMassAwarenessCoursesLast2Years: cprMass2Yr,
         otherOrganizationalContributions: otherOrg || null,
       };
     }

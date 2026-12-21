@@ -1236,7 +1236,11 @@ model IAPAlsBlsCourseContribution {
   alsDirectorCoursesLast2Years          Int
   alsCoordinatorCoursesLifetime         Int
   alsCoordinatorCoursesLast2Years       Int
-  cprBlsAwarenessProgrammesLast2Years   Int
+  cprBlsProviderCoursesLifetime         Int?
+  cprBlsProviderCoursesLast2Years       Int?
+  cprBlsMassAwarenessCoursesLifetime    Int?
+  cprBlsMassAwarenessCoursesLast2Years  Int?
+  cprBlsAwarenessProgrammesLast2Years   Int?
   otherOrganizationalContributions      String?
 
   createdAt                             DateTime            @default(now())

@@ -197,7 +197,11 @@ export interface AdminCourseContributionDTO {
   alsDirectorCoursesLast2Years: number;
   alsCoordinatorCoursesLifetime: number;
   alsCoordinatorCoursesLast2Years: number;
-  cprBlsAwarenessProgrammesLast2Years: number;
+  cprBlsProviderCoursesLifetime: number | null;
+  cprBlsProviderCoursesLast2Years: number | null;
+  cprBlsMassAwarenessCoursesLifetime: number | null;
+  cprBlsMassAwarenessCoursesLast2Years: number | null;
+  cprBlsAwarenessProgrammesLast2Years: number | null;
   otherOrganizationalContributions: string | null;
 }
 
@@ -383,7 +387,11 @@ function mapNominationRecord(row: {
     alsDirectorCoursesLast2Years: number;
     alsCoordinatorCoursesLifetime: number;
     alsCoordinatorCoursesLast2Years: number;
-    cprBlsAwarenessProgrammesLast2Years: number;
+    cprBlsProviderCoursesLifetime: number | null;
+    cprBlsProviderCoursesLast2Years: number | null;
+    cprBlsMassAwarenessCoursesLifetime: number | null;
+    cprBlsMassAwarenessCoursesLast2Years: number | null;
+    cprBlsAwarenessProgrammesLast2Years: number | null;
     otherOrganizationalContributions: string | null;
   } | null;
 }): AdminApplicantDTO {
@@ -476,6 +484,14 @@ function mapNominationRecord(row: {
             row.courseContribution.alsCoordinatorCoursesLifetime,
           alsCoordinatorCoursesLast2Years:
             row.courseContribution.alsCoordinatorCoursesLast2Years,
+          cprBlsProviderCoursesLifetime:
+            row.courseContribution.cprBlsProviderCoursesLifetime,
+          cprBlsProviderCoursesLast2Years:
+            row.courseContribution.cprBlsProviderCoursesLast2Years,
+          cprBlsMassAwarenessCoursesLifetime:
+            row.courseContribution.cprBlsMassAwarenessCoursesLifetime,
+          cprBlsMassAwarenessCoursesLast2Years:
+            row.courseContribution.cprBlsMassAwarenessCoursesLast2Years,
           cprBlsAwarenessProgrammesLast2Years:
             row.courseContribution.cprBlsAwarenessProgrammesLast2Years,
           otherOrganizationalContributions:
@@ -776,6 +792,30 @@ function sortApplicants(
           b.courseContribution?.alsCoordinatorCoursesLast2Years ?? -1,
           sortDir
         );
+      case "cprBlsProviderCoursesLifetime":
+        return compareValues(
+          a.courseContribution?.cprBlsProviderCoursesLifetime ?? -1,
+          b.courseContribution?.cprBlsProviderCoursesLifetime ?? -1,
+          sortDir
+        );
+      case "cprBlsProviderCoursesLast2Years":
+        return compareValues(
+          a.courseContribution?.cprBlsProviderCoursesLast2Years ?? -1,
+          b.courseContribution?.cprBlsProviderCoursesLast2Years ?? -1,
+          sortDir
+        );
+      case "cprBlsMassAwarenessCoursesLifetime":
+        return compareValues(
+          a.courseContribution?.cprBlsMassAwarenessCoursesLifetime ?? -1,
+          b.courseContribution?.cprBlsMassAwarenessCoursesLifetime ?? -1,
+          sortDir
+        );
+      case "cprBlsMassAwarenessCoursesLast2Years":
+        return compareValues(
+          a.courseContribution?.cprBlsMassAwarenessCoursesLast2Years ?? -1,
+          b.courseContribution?.cprBlsMassAwarenessCoursesLast2Years ?? -1,
+          sortDir
+        );
       case "cprBlsAwarenessProgrammesLast2Years":
         return compareValues(
           a.courseContribution?.cprBlsAwarenessProgrammesLast2Years ?? -1,
@@ -848,6 +888,30 @@ function sortPositionRows(
         return compareValues(
           a.courseContribution?.alsCoordinatorCoursesLast2Years ?? -1,
           b.courseContribution?.alsCoordinatorCoursesLast2Years ?? -1,
+          sortDir
+        );
+      case "cprBlsProviderCoursesLifetime":
+        return compareValues(
+          a.courseContribution?.cprBlsProviderCoursesLifetime ?? -1,
+          b.courseContribution?.cprBlsProviderCoursesLifetime ?? -1,
+          sortDir
+        );
+      case "cprBlsProviderCoursesLast2Years":
+        return compareValues(
+          a.courseContribution?.cprBlsProviderCoursesLast2Years ?? -1,
+          b.courseContribution?.cprBlsProviderCoursesLast2Years ?? -1,
+          sortDir
+        );
+      case "cprBlsMassAwarenessCoursesLifetime":
+        return compareValues(
+          a.courseContribution?.cprBlsMassAwarenessCoursesLifetime ?? -1,
+          b.courseContribution?.cprBlsMassAwarenessCoursesLifetime ?? -1,
+          sortDir
+        );
+      case "cprBlsMassAwarenessCoursesLast2Years":
+        return compareValues(
+          a.courseContribution?.cprBlsMassAwarenessCoursesLast2Years ?? -1,
+          b.courseContribution?.cprBlsMassAwarenessCoursesLast2Years ?? -1,
           sortDir
         );
       case "cprBlsAwarenessProgrammesLast2Years":
@@ -1461,13 +1525,17 @@ export function generateApplicantsMasterCsv(
     "Has Previous Leadership",
     "Previous Leadership History & Tenures",
     "Years Active as ALS Instructor",
-    "ALS Instructor Courses (Lifetime)",
-    "ALS Instructor Courses (Last 2 Years)",
-    "ALS Course Director Courses (Lifetime)",
-    "ALS Course Director Courses (Last 2 Years)",
-    "ALS Course Coordinator Courses (Lifetime)",
-    "ALS Course Coordinator Courses (Last 2 Years)",
-    "CPR/BLS Awareness Programmes (Last 2 Years)",
+    "ALS Courses Conducted (as Instructor) - Lifetime",
+    "ALS Courses Conducted (as Instructor) - Preceding 2 Years",
+    "ALS Courses Conducted (as Course Director) - Lifetime",
+    "ALS Courses Conducted (as Course Director) - Preceding 2 Years",
+    "ALS Courses Conducted (as Course Coordinator) - Lifetime",
+    "ALS Courses Conducted (as Course Coordinator) - Preceding 2 Years",
+    "CPR/BLS Provider Courses Conducted (as Course Coordinator) - Lifetime",
+    "CPR/BLS Provider Courses Conducted (as Course Coordinator) - Preceding 2 Years",
+    "CPR/BLS Mass Awareness Courses Conducted (as Course Coordinator) - Lifetime",
+    "CPR/BLS Mass Awareness Courses Conducted (as Course Coordinator) - Preceding 2 Years",
+    "Legacy Combined CPR/BLS Programmes (Preceding 2 Years)",
     "Other Organizational Contributions",
     "Scientific Board Nomination Pathway",
     "Scientific Contribution Categories",
@@ -1533,7 +1601,11 @@ export function generateApplicantsMasterCsv(
       cc ? cc.alsDirectorCoursesLast2Years : "",
       cc ? cc.alsCoordinatorCoursesLifetime : "",
       cc ? cc.alsCoordinatorCoursesLast2Years : "",
-      cc ? cc.cprBlsAwarenessProgrammesLast2Years : "",
+      cc?.cprBlsProviderCoursesLifetime ?? "",
+      cc?.cprBlsProviderCoursesLast2Years ?? "",
+      cc?.cprBlsMassAwarenessCoursesLifetime ?? "",
+      cc?.cprBlsMassAwarenessCoursesLast2Years ?? "",
+      cc?.cprBlsAwarenessProgrammesLast2Years ?? "",
       cc?.otherOrganizationalContributions || "",
       app.scientificPathwayLabel,
       app.scientificContributionAreaLabels.join("; "),
@@ -1578,13 +1650,17 @@ export function generatePositionCandidatesCsv(
     "Has Previous Leadership",
     "Previous Leadership & Tenures",
     "Years Active as ALS Instructor",
-    "ALS Instructor Courses (Lifetime)",
-    "ALS Instructor Courses (Last 2 Years)",
-    "ALS Director Courses (Lifetime)",
-    "ALS Director Courses (Last 2 Years)",
-    "ALS Coordinator Courses (Lifetime)",
-    "ALS Coordinator Courses (Last 2 Years)",
-    "CPR/BLS Programmes (Last 2 Years)",
+    "ALS Courses Conducted (as Instructor) - Lifetime",
+    "ALS Courses Conducted (as Instructor) - Preceding 2 Years",
+    "ALS Courses Conducted (as Course Director) - Lifetime",
+    "ALS Courses Conducted (as Course Director) - Preceding 2 Years",
+    "ALS Courses Conducted (as Course Coordinator) - Lifetime",
+    "ALS Courses Conducted (as Course Coordinator) - Preceding 2 Years",
+    "CPR/BLS Provider Courses Conducted (as Course Coordinator) - Lifetime",
+    "CPR/BLS Provider Courses Conducted (as Course Coordinator) - Preceding 2 Years",
+    "CPR/BLS Mass Awareness Courses Conducted (as Course Coordinator) - Lifetime",
+    "CPR/BLS Mass Awareness Courses Conducted (as Course Coordinator) - Preceding 2 Years",
+    "Legacy Combined CPR/BLS Programmes (Preceding 2 Years)",
     "Scientific Pathway",
     "Scientific Contribution Categories",
     "Scientific Contribution Statement",
@@ -1625,7 +1701,11 @@ export function generatePositionCandidatesCsv(
       cc ? cc.alsDirectorCoursesLast2Years : "",
       cc ? cc.alsCoordinatorCoursesLifetime : "",
       cc ? cc.alsCoordinatorCoursesLast2Years : "",
-      cc ? cc.cprBlsAwarenessProgrammesLast2Years : "",
+      cc?.cprBlsProviderCoursesLifetime ?? "",
+      cc?.cprBlsProviderCoursesLast2Years ?? "",
+      cc?.cprBlsMassAwarenessCoursesLifetime ?? "",
+      cc?.cprBlsMassAwarenessCoursesLast2Years ?? "",
+      cc?.cprBlsAwarenessProgrammesLast2Years ?? "",
       r.scientificPathwayLabel,
       r.scientificContributionAreaLabels.join("; "),
       r.scientificContributionSummary || "",
