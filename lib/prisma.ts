@@ -31,7 +31,10 @@ function createPrismaClient(): PrismaClient {
     "mBBSLearnerCertificate" in cachedClient &&
     "iAPAlsBlsNomination" in cachedClient &&
     "iAPAlsBlsRateLimitEvent" in cachedClient &&
-    "iAPAlsBlsInstructorRegistry" in cachedClient
+    "iAPAlsBlsInstructorRegistry" in cachedClient &&
+    "iAPAlsBlsRegistryAuditLog" in cachedClient &&
+    "iAPAlsBlsInstructorVerificationToken" in cachedClient &&
+    "iAPAlsBlsInstructorChangeRequest" in cachedClient
   ) {
     return globalForPrisma.prisma!;
   }

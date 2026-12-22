@@ -124,17 +124,28 @@ export default function AdminHeader({ currentSection, onLogout }: AdminHeaderPro
               <span>Online Learning</span>
             </Link>
 
-            {/* 5. IAP ALS-BLS Nominations */}
+            {/* 5. IAP ALS-BLS Nominations & Registry */}
             <Link
               href="/admin/iap-als-bls/nominations"
               className={`rounded-xl px-3 py-1.5 text-xs font-bold transition flex items-center gap-1.5 border ${
-                isIap
+                pathname === "/admin/iap-als-bls/nominations"
                   ? "bg-sky-950 text-sky-200 border-sky-800 shadow-xs"
                   : "text-slate-300 hover:text-white hover:bg-slate-900 border-transparent"
               }`}
             >
               <span>🏅</span>
               <span>IAP Nominations</span>
+            </Link>
+            <Link
+              href="/admin/iap-als-bls/instructors"
+              className={`rounded-xl px-3 py-1.5 text-xs font-bold transition flex items-center gap-1.5 border ${
+                pathname === "/admin/iap-als-bls/instructors"
+                  ? "bg-teal-950 text-teal-200 border-teal-800 shadow-xs"
+                  : "text-slate-300 hover:text-white hover:bg-slate-900 border-transparent"
+              }`}
+            >
+              <span>🪪</span>
+              <span>IAP Registry</span>
             </Link>
 
             {/* 5. Data & Exports */}
@@ -260,6 +271,18 @@ export default function AdminHeader({ currentSection, onLogout }: AdminHeaderPro
               }`}
             >
               🏅 IAP ALS–BLS Nominations
+            </Link>
+
+            <Link
+              href="/admin/iap-als-bls/instructors"
+              onClick={() => setMobileMenuOpen(false)}
+              className={`block rounded-xl px-3 py-2 font-bold transition ${
+                pathname?.startsWith("/admin/iap-als-bls/instructors")
+                  ? "bg-teal-950 text-teal-200"
+                  : "text-slate-300 hover:bg-slate-900"
+              }`}
+            >
+              🆔 IAP Instructor Registry
             </Link>
 
             <Link

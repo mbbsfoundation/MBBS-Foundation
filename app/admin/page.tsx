@@ -559,6 +559,16 @@ export default function MasterAdminHomePage() {
                 </div>
                 <span className="text-slate-400 group-hover:text-sky-700 transition">→</span>
               </Link>
+              <Link
+                href="/admin/iap-als-bls/instructors"
+                className="w-full flex items-center justify-between p-3 rounded-xl bg-slate-50 hover:bg-teal-50/80 border border-slate-200 hover:border-teal-300 text-xs font-bold text-slate-800 hover:text-teal-950 transition group"
+              >
+                <div className="flex items-center gap-2">
+                  <span>🪪</span>
+                  <span>Instructor Registry &amp; ID Console</span>
+                </div>
+                <span className="text-slate-400 group-hover:text-teal-700 transition">→</span>
+              </Link>
             </div>
           </section>
 

@@ -1336,8 +1336,71 @@ model IAPAlsBlsInstructorRegistry {
   createdAt                DateTime  @default(now())
   updatedAt                DateTime  @updatedAt
 
+  auditLogs                IAPAlsBlsRegistryAuditLog[]
+  changeRequests           IAPAlsBlsInstructorChangeRequest[]
+
   @@index([normalizedEmail, category, idLocked, nominationLookupEligible])
   @@index([category, idLocked])
+}
+
+model IAPAlsBlsRegistryAuditLog {
+  id                    String                      @id @default(cuid())
+  registryId            String
+  registryKey           String
+  actionType            String
+  previousStatus        String?
+  newStatus             String?
+  previousCategory      String?
+  newCategory           String?
+  previousInstructorId  String?
+  allocatedInstructorId String?
+  allocatedZone         String?
+  allocatedYear         Int?
+  note                  String?
+  metadata              Json?
+  adminPrincipal        String
+  createdAt             DateTime                    @default(now())
+
+  registry              IAPAlsBlsInstructorRegistry @relation(fields: [registryId], references: [id], onDelete: Cascade)
+
+  @@index([registryId, createdAt])
+  @@index([allocatedInstructorId])
+  @@index([actionType, createdAt])
+}
+
+model IAPAlsBlsInstructorVerificationToken {
+  id              String    @id @default(cuid())
+  tokenHash       String    @unique
+  normalizedEmail String
+  registryKey     String
+  expiresAt       DateTime
+  consumedAt      DateTime?
+  ipHash          String?
+  createdAt       DateTime  @default(now())
+
+  @@index([normalizedEmail, createdAt])
+  @@index([ipHash, createdAt])
+}
+
+model IAPAlsBlsInstructorChangeRequest {
+  id               String                      @id @default(cuid())
+  registryId       String
+  registryKey      String
+  submittedByEmail String
+  requestType      String
+  proposedUpdates  Json
+  evidenceNote     String?
+  status           String                      @default("PENDING_REVIEW")
+  adminNote        String?
+  reviewedBy       String?
+  reviewedAt       DateTime?
+  createdAt        DateTime                    @default(now())
+  updatedAt        DateTime                    @updatedAt
+
+  registry         IAPAlsBlsInstructorRegistry @relation(fields: [registryId], references: [id], onDelete: Cascade)
+
+  @@index([registryId, status])
+  @@index([status, createdAt])
 }
 
 
