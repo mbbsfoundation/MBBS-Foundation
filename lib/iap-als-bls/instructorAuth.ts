@@ -263,12 +263,12 @@ export async function sendInstructorVerificationMagicLink(params: {
   instructorName: string;
   loginUrl: string;
 }): Promise<{ dispatched: boolean; mode: "resend" | "mock" | "disabled" }> {
-  const mode = (process.env.IAP_NOMINATION_EMAIL_MODE || "").trim().toLowerCase();
+  const mode = (process.env.IAP_INSTRUCTOR_EMAIL_MODE || "").trim().toLowerCase();
   if (mode === "mock") {
     return { dispatched: true, mode: "mock" };
   }
 
-  if (process.env.IAP_ALLOW_REAL_NOMINATION_EMAIL !== "true") {
+  if (process.env.IAP_ALLOW_REAL_INSTRUCTOR_EMAIL !== "true") {
     return { dispatched: false, mode: "disabled" };
   }
 
