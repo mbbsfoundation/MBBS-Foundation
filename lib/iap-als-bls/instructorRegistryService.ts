@@ -5,7 +5,7 @@ import type { Prisma } from "../generated/prisma/client";
 import { STATES_AND_ZONES } from "../indiaLocationMap";
 
 export type RegistryZone = "North" | "Central" | "South" | "East" | "West";
-export type RegistryCategory = "ALS" | "BLS" | "IM" | "IP";
+export type RegistryCategory = "ALS" | "BLS" | "IM" | "IP" | "Instructor";
 
 export const REGISTRY_ZONES: RegistryZone[] = [
   "North",
@@ -20,16 +20,21 @@ export const REGISTRY_CATEGORIES: RegistryCategory[] = [
   "BLS",
   "IM",
   "IP",
+  "Instructor",
 ];
 
 export const FAST_TRACK_ZONE_REVIEW_REASON =
   "Reported zone differs from state mapping; confirm proposed zone";
+
+export const DORMANT_PENDING_ACTIVITY_NOTE =
+  "Pending Profile and Course Activity Verification";
 
 export const CREDENTIAL_TITLE_BY_CATEGORY: Record<RegistryCategory, string> = {
   ALS: "IAP ALS Instructor",
   BLS: "IAP BLS Instructor",
   IM: "Instructor under Monitoring (IM)",
   IP: "Instructor Pending (IP)",
+  Instructor: "IAP Instructor (Unresolved Category)",
 };
 
 export const ZONE_LETTER_MAP: Record<RegistryZone, string> = {
@@ -136,8 +141,10 @@ export function classifyPendingBuckets(row: {
     buckets.add("year");
   }
   if (
+    row.category === "Instructor" ||
     reasonLower.includes("progression") ||
     reasonLower.includes("category") ||
+    reasonLower.includes("unresolved") ||
     reasonLower.includes("stream")
   ) {
     buckets.add("category");
@@ -204,7 +211,151 @@ export function isValidProposedIdForTarget(params: {
   const letter = ZONE_LETTER_MAP[params.zone];
   const expectedPrefix = `${params.category}-${letter}-${params.year}-`;
   if (!raw.startsWith(expectedPrefix)) return false;
-  return /^\d{2,}$/.test(raw.slice(expectedPrefix.length));
+  const suffix = /^\d{2,}$/.test(raw.slice(expectedPrefix.length));
+  return suffix;
+}
+
+export function buildCourseDedupeFingerprint(params: {
+  courseDateIso: string;
+  venue: string;
+  courseDirectorName: string;
+}): string {
+  const normVenue = params.venue
+    .trim()
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s]/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  const normDirector = params.courseDirectorName
+    .replace(/(^|[\s,])dr\.(?=\s|[a-zA-Z]|$)/gi, " ")
+    .replace(/[^\p{L}\p{N}\s]/gu, " ")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .replace(/(^|\s)dr(?=\s|$)/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return crypto
+    .createHash("sha256")
+    .update(`${params.courseDateIso}|${normVenue}|${normDirector}`)
+    .digest("hex")
+    .slice(0, 48);
+}
+
+/**
+ * Pure ALS activity evaluator:
+ * Active if participated as instructor in >= 2 distinct non-rejected ALS courses in the preceding 12 months
+ * OR >= 3 distinct non-rejected ALS courses in the preceding 24 months; otherwise Dormant.
+ * Standalone BLS / IM / IP / unresolved Instructor rows do not use ALS activity criteria.
+ */
+export function evaluateAlsActivityStatus(params: {
+  category: string;
+  courseLogs: Array<{
+    courseDate: Date;
+    verificationStatus: string;
+    dedupeFingerprint: string;
+  }>;
+  referenceDate?: Date;
+}): {
+  activityStatus: "ACTIVE" | "DORMANT" | null;
+  activityStatusNote: string | null;
+  coursesLast12Months: number;
+  coursesLast24Months: number;
+} {
+  if (params.category !== "ALS") {
+    return {
+      activityStatus: null,
+      activityStatusNote: null,
+      coursesLast12Months: 0,
+      coursesLast24Months: 0,
+    };
+  }
+
+  const now = params.referenceDate ? new Date(params.referenceDate) : new Date();
+  const cutoff12m = new Date(now);
+  cutoff12m.setMonth(cutoff12m.getMonth() - 12);
+  const cutoff24m = new Date(now);
+  cutoff24m.setMonth(cutoff24m.getMonth() - 24);
+
+  const uniqueActiveLogs = new Map<
+    string,
+    { courseDate: Date; verificationStatus: string }
+  >();
+  for (const log of params.courseLogs) {
+    if (log.verificationStatus === "REJECTED") continue;
+    if (log.courseDate > now || log.courseDate < cutoff24m) continue;
+    if (!uniqueActiveLogs.has(log.dedupeFingerprint)) {
+      uniqueActiveLogs.set(log.dedupeFingerprint, log);
+    }
+  }
+
+  let courses12m = 0;
+  let courses24m = 0;
+  let verifiedCount = 0;
+  for (const entry of uniqueActiveLogs.values()) {
+    courses24m++;
+    if (entry.courseDate >= cutoff12m) courses12m++;
+    if (entry.verificationStatus === "VERIFIED") verifiedCount++;
+  }
+
+  const isActive = courses12m >= 2 || courses24m >= 3;
+  if (isActive) {
+    return {
+      activityStatus: "ACTIVE",
+      activityStatusNote:
+        verifiedCount > 0
+          ? `Active — Course Activity Recorded (${courses12m} in 12m / ${courses24m} in 24m; ${verifiedCount} verified)`
+          : `Active — Submitted Course Activity (${courses12m} in 12m / ${courses24m} in 24m; verification pending)`,
+      coursesLast12Months: courses12m,
+      coursesLast24Months: courses24m,
+    };
+  }
+
+  return {
+    activityStatus: "DORMANT",
+    activityStatusNote:
+      courses24m === 0
+        ? DORMANT_PENDING_ACTIVITY_NOTE
+        : `Dormant — Below Activity Threshold (${courses12m} in 12m / ${courses24m} in 24m)`,
+    coursesLast12Months: courses12m,
+    coursesLast24Months: courses24m,
+  };
+}
+
+export async function recomputeRegistryActivityInTx(
+  tx: Prisma.TransactionClient,
+  registryId: string
+) {
+  const reg = await tx.iAPAlsBlsInstructorRegistry.findUnique({
+    where: { id: registryId },
+    select: {
+      id: true,
+      category: true,
+      courseLogs: {
+        select: {
+          courseDate: true,
+          verificationStatus: true,
+          dedupeFingerprint: true,
+        },
+      },
+    },
+  });
+  if (!reg) throw new Error("NOT_FOUND");
+
+  const evaluated = evaluateAlsActivityStatus({
+    category: reg.category,
+    courseLogs: reg.courseLogs,
+  });
+
+  return tx.iAPAlsBlsInstructorRegistry.update({
+    where: { id: reg.id },
+    data: {
+      activityStatus: evaluated.activityStatus,
+      activityStatusNote: evaluated.activityStatusNote,
+      activityCoursesLast12Months: evaluated.coursesLast12Months,
+      activityCoursesLast24Months: evaluated.coursesLast24Months,
+      activityEvaluatedAt: new Date(),
+    },
+  });
 }
 
 /**
@@ -311,6 +462,7 @@ export interface AdminRegistryFilterParams {
   zone?: string;
   statusGroup?: string; // ALL | finalized | pending | withheld | deferred
   pendingReason?: string; // ALL | zone_only | zone | state | year | category | duplicate | monitoring | profile
+  activityStatus?: string; // ALL | ACTIVE | DORMANT
   page?: number;
   pageSize?: number;
 }
@@ -333,10 +485,18 @@ export async function getAdminInstructorRegistryDashboard(
     pendingProposed: allRows.filter(
       (r) =>
         !r.idLocked &&
-        (r.idStatus === "Proposed credential" || r.idStatus === "Proposed tracking")
+        (r.idStatus === "Proposed credential" ||
+          r.idStatus === "Proposed tracking" ||
+          r.idStatus === "Provisional profile")
     ).length,
     withheld: allRows.filter((r) => !r.idLocked && r.idStatus === "Withheld").length,
     deferredIp: allRows.filter((r) => r.category === "IP").length,
+    alsActive: allRows.filter(
+      (r) => r.category === "ALS" && r.activityStatus === "ACTIVE"
+    ).length,
+    alsDormant: allRows.filter(
+      (r) => r.category === "ALS" && r.activityStatus === "DORMANT"
+    ).length,
     nominationLookupEligible: allRows.filter(
       (r) =>
         r.category === "ALS" &&
@@ -420,6 +580,7 @@ export async function getAdminInstructorRegistryDashboard(
       yearBasis: row.yearBasis,
       reportedZone: row.reportedZone,
       email: row.normalizedEmail || row.rawEmail,
+      alternateEmails: Array.isArray(row.alternateEmails) ? row.alternateEmails : [],
       mobile: row.mobile,
       idLocked: row.idLocked,
       nominationLookupEligible: row.nominationLookupEligible,
@@ -429,6 +590,11 @@ export async function getAdminInstructorRegistryDashboard(
       idFinalizedOn: row.idFinalizedOn,
       legacyId: row.legacyId,
       historicalAliases: extractHistoricalIds(row.historicalAliases),
+      activityStatus: row.activityStatus,
+      activityStatusNote: row.activityStatusNote,
+      activityCoursesLast12Months: row.activityCoursesLast12Months,
+      activityCoursesLast24Months: row.activityCoursesLast24Months,
+      revalidationStatus: row.revalidationStatus,
       profileUpdateRequired: row.profileUpdateRequired,
       profileUpdateFields: row.profileUpdateFields,
       pendingBuckets: buckets,
@@ -442,6 +608,7 @@ export async function getAdminInstructorRegistryDashboard(
   const zoneFilter = (filters.zone ?? "ALL").trim();
   const statusGroup = (filters.statusGroup ?? "ALL").trim();
   const reasonFilter = (filters.pendingReason ?? "ALL").trim();
+  const activityFilter = (filters.activityStatus ?? "ALL").trim();
 
   const filtered = enriched.filter((item) => {
     if (catFilter !== "ALL" && item.category !== catFilter) return false;
@@ -458,6 +625,8 @@ export async function getAdminInstructorRegistryDashboard(
     }
     if (statusGroup === "withheld" && item.idStatus !== "Withheld") return false;
     if (statusGroup === "deferred" && item.category !== "IP") return false;
+    if (activityFilter === "ACTIVE" && item.activityStatus !== "ACTIVE") return false;
+    if (activityFilter === "DORMANT" && item.activityStatus !== "DORMANT") return false;
     if (
       reasonFilter !== "ALL" &&
       !item.pendingBuckets.includes(reasonFilter as PendingIssueBucket)
@@ -471,6 +640,7 @@ export async function getAdminInstructorRegistryDashboard(
         item.legacyName,
         item.formName,
         item.email,
+        JSON.stringify(item.alternateEmails || []),
         item.mobile,
         item.instructorId,
         item.registryKey,
@@ -575,7 +745,7 @@ export async function finalizeRegistryRecordInTx(
   }
 
   const targetCategory = (params.confirmedCategory || row.category) as RegistryCategory;
-  if (targetCategory === "IP") {
+  if (targetCategory === "IP" || targetCategory === "Instructor") {
     throw new Error("IP_DEFERRED_CANNOT_FINALIZE");
   }
 
@@ -665,6 +835,12 @@ export async function finalizeRegistryRecordInTx(
       reviewDecision: "APPROVED",
       nominationLookupEligible: nominationEligible,
       historicalAliases: aliases ? (aliases as Prisma.InputJsonValue) : undefined,
+      ...(targetCategory === "ALS" && !row.activityStatus
+        ? {
+            activityStatus: "DORMANT",
+            activityStatusNote: DORMANT_PENDING_ACTIVITY_NOTE,
+          }
+        : {}),
     },
   });
 
@@ -769,6 +945,12 @@ export async function promoteImToAls(params: {
         approvalBasis: params.monitoringVerificationNote.trim(),
         nominationLookupEligible: nominationEligible,
         historicalAliases: updatedAliases ? (updatedAliases as Prisma.InputJsonValue) : undefined,
+        ...(existing.activityStatus
+          ? {}
+          : {
+              activityStatus: "DORMANT",
+              activityStatusNote: DORMANT_PENDING_ACTIVITY_NOTE,
+            }),
       },
     });
 
@@ -987,6 +1169,13 @@ function mapRegistryRowForExport(
     "Review Reason": r.reviewReason || "",
     "Approval Basis": r.approvalBasis || "",
     "Finalized On": r.idFinalizedOn || "",
+    "Activity Status": r.activityStatus || (r.category === "BLS" ? "N/A (Standalone BLS)" : ""),
+    "Activity Status Note": r.activityStatusNote || "",
+    "ALS Courses (12m)": r.activityCoursesLast12Months ?? 0,
+    "ALS Courses (24m)": r.activityCoursesLast24Months ?? 0,
+    "Alternate Emails": Array.isArray(r.alternateEmails)
+      ? JSON.stringify(r.alternateEmails)
+      : "",
     "Source Snapshot": r.sourceSnapshotLabel || "",
     "Legacy Source": r.legacySource || "",
     "User Confirmed At": r.userConfirmedAt ? r.userConfirmedAt.toISOString() : "",
@@ -994,7 +1183,7 @@ function mapRegistryRowForExport(
 }
 
 export async function generateRegistryBackupWorkbookBuffer(): Promise<Buffer> {
-  const [rows, auditLogs, changeRequests] = await Promise.all([
+  const [rows, auditLogs, changeRequests, courseLogs] = await Promise.all([
     defaultPrisma.iAPAlsBlsInstructorRegistry.findMany({
       orderBy: [{ category: "asc" }, { registryKey: "asc" }],
     }),
@@ -1003,6 +1192,9 @@ export async function generateRegistryBackupWorkbookBuffer(): Promise<Buffer> {
     }),
     defaultPrisma.iAPAlsBlsInstructorChangeRequest.findMany({
       orderBy: { createdAt: "desc" },
+    }),
+    defaultPrisma.iAPAlsBlsInstructorCourseLog.findMany({
+      orderBy: [{ courseDate: "desc" }, { createdAt: "desc" }],
     }),
   ]);
 
@@ -1065,6 +1257,22 @@ export async function generateRegistryBackupWorkbookBuffer(): Promise<Buffer> {
       "Allocated Year": a.allocatedYear ?? "",
       "Admin Principal": a.adminPrincipal,
       "Note": a.note || "",
+    }))
+  );
+  addTab(
+    "ALS Course Activity Logs",
+    courseLogs.map((c) => ({
+      "Course Log ID": c.id,
+      "Registry Key": c.registryKey,
+      "Course Date": c.courseDate.toISOString().split("T")[0],
+      "Venue": c.venue,
+      "Course Director": c.courseDirectorName,
+      "Course ID": c.courseId || "",
+      "Verification Status": c.verificationStatus,
+      "Verified By": c.verifiedBy || "",
+      "Verified At": c.verifiedAt ? c.verifiedAt.toISOString() : "",
+      "Review Note": c.reviewNote || "",
+      "Submitted At": c.createdAt.toISOString(),
     }))
   );
 

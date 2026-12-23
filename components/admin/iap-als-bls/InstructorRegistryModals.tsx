@@ -39,6 +39,10 @@ export interface AdminInstructorRow {
   profileUpdateRequired: boolean;
   profileUpdateFields: string | null;
   pendingBuckets: string[];
+  activityStatus?: string | null;
+  activityStatusNote?: string | null;
+  activityCoursesLast12Months?: number;
+  activityCoursesLast24Months?: number;
   userConfirmedAt: string | null;
   updatedAt: string;
 }
@@ -102,6 +106,21 @@ export function InstructorDetailModal({
     idFinalizedOn: string | null;
     legacyId: string | null;
     historicalAliases: unknown;
+    activityStatus?: string | null;
+    activityStatusNote?: string | null;
+    activityCoursesLast12Months?: number;
+    activityCoursesLast24Months?: number;
+    alternateEmails?: unknown;
+    courseLogs?: Array<{
+      id: string;
+      courseDate: string;
+      venue: string;
+      courseDirectorName: string;
+      courseId: string | null;
+      verificationStatus: string;
+      reviewNote: string | null;
+      createdAt: string;
+    }>;
     auditLogs: Array<{
       id: string;
       actionType: string;
@@ -125,6 +144,7 @@ export function InstructorDetailModal({
   const [mobile, setMobile] = useState("");
   const [idZone, setIdZone] = useState("");
   const [idYear, setIdYear] = useState("");
+  const [editCategory, setEditCategory] = useState("");
   const [reviewReason, setReviewReason] = useState("");
   const [note, setNote] = useState("");
 
@@ -160,6 +180,7 @@ export function InstructorDetailModal({
         setMobile(r.mobile || "");
         setIdZone(r.idZone || r.currentZone || "");
         setIdYear(r.idYear ? String(r.idYear) : "");
+        setEditCategory(r.category || "");
         setReviewReason(r.reviewReason || "");
         setFinalizeCat(r.category);
         setFinalizeZone(r.idZone || r.currentZone || "");
@@ -194,6 +215,7 @@ export function InstructorDetailModal({
           state: stateVal,
           email,
           mobile,
+          category: !detail?.idLocked ? editCategory : undefined,
           idZone,
           idYear,
           reviewReason,
@@ -469,6 +491,22 @@ export function InstructorDetailModal({
                   <>
                     <div>
                       <label className="block text-xs font-bold text-slate-700 mb-1">
+                        Category (Unlocked / Provisional)
+                      </label>
+                      <select
+                        value={editCategory}
+                        onChange={(e) => setEditCategory(e.target.value)}
+                        className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs bg-white"
+                      >
+                        <option value="ALS">ALS</option>
+                        <option value="BLS">BLS</option>
+                        <option value="IM">IM</option>
+                        <option value="IP">IP</option>
+                        <option value="Instructor">Instructor (Unresolved)</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
                         Pending ID Zone
                       </label>
                       <select
@@ -658,6 +696,144 @@ export function InstructorDetailModal({
                   </button>
                 </div>
               )}
+
+              {/* ALS Activity Status & Submitted Course Participation Logs */}
+              {detail.category === "ALS" && (
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div>
+                      <span className="font-bold text-[#0f2942] mr-2">
+                        ALS Activity Status:
+                      </span>
+                      <span
+                        className={`rounded px-2 py-0.5 text-[11px] font-bold ${
+                          detail.activityStatus === "ACTIVE"
+                            ? "bg-emerald-100 text-emerald-900"
+                            : "bg-amber-100 text-amber-950"
+                        }`}
+                      >
+                        {detail.activityStatus || "DORMANT"}
+                      </span>
+                      <span className="text-slate-600 ml-2">
+                        {detail.activityStatusNote || ""}
+                      </span>
+                    </div>
+                    <div className="text-slate-700 font-semibold">
+                      12m: {detail.activityCoursesLast12Months ?? 0} • 24m:{" "}
+                      {detail.activityCoursesLast24Months ?? 0}
+                    </div>
+                  </div>
+                  {detail.courseLogs && detail.courseLogs.length > 0 ? (
+                    <div className="space-y-1.5 max-h-48 overflow-y-auto">
+                      {detail.courseLogs.map((cl) => (
+                        <div
+                          key={cl.id}
+                          className="rounded border border-slate-200 bg-white px-3 py-2 text-xs flex flex-wrap items-center justify-between gap-2"
+                        >
+                          <div>
+                            <div className="font-bold text-[#0f2942]">
+                              {cl.courseDate.split("T")[0]} &mdash; {cl.venue}
+                            </div>
+                            <div className="text-slate-600">
+                              Director: {cl.courseDirectorName}
+                              {cl.courseId ? ` • ID: ${cl.courseId}` : ""}
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-1.5">
+                            <span
+                              className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                                cl.verificationStatus === "VERIFIED"
+                                  ? "bg-emerald-100 text-emerald-900"
+                                  : cl.verificationStatus === "REJECTED"
+                                  ? "bg-rose-100 text-rose-900"
+                                  : "bg-amber-100 text-amber-900"
+                              }`}
+                            >
+                              {cl.verificationStatus}
+                            </span>
+                            {cl.verificationStatus !== "VERIFIED" && (
+                              <button
+                                type="button"
+                                disabled={saving}
+                                onClick={async () => {
+                                  setSaving(true);
+                                  try {
+                                    await fetch(
+                                      `/api/admin/iap-als-bls/instructors/${recordId}`,
+                                      {
+                                        method: "PATCH",
+                                        headers: { "Content-Type": "application/json" },
+                                        body: JSON.stringify({
+                                          action: "VERIFY_COURSE_LOG",
+                                          courseLogId: cl.id,
+                                          decision: "VERIFIED",
+                                        }),
+                                      }
+                                    );
+                                    await load();
+                                    onChanged();
+                                  } finally {
+                                    setSaving(false);
+                                  }
+                                }}
+                                className="rounded bg-emerald-700 hover:bg-emerald-800 px-2 py-0.5 text-[10px] font-bold text-white cursor-pointer"
+                              >
+                                Verify
+                              </button>
+                            )}
+                            {cl.verificationStatus !== "REJECTED" && (
+                              <button
+                                type="button"
+                                disabled={saving}
+                                onClick={async () => {
+                                  setSaving(true);
+                                  try {
+                                    await fetch(
+                                      `/api/admin/iap-als-bls/instructors/${recordId}`,
+                                      {
+                                        method: "PATCH",
+                                        headers: { "Content-Type": "application/json" },
+                                        body: JSON.stringify({
+                                          action: "VERIFY_COURSE_LOG",
+                                          courseLogId: cl.id,
+                                          decision: "REJECTED",
+                                        }),
+                                      }
+                                    );
+                                    await load();
+                                    onChanged();
+                                  } finally {
+                                    setSaving(false);
+                                  }
+                                }}
+                                className="rounded bg-rose-700 hover:bg-rose-800 px-2 py-0.5 text-[10px] font-bold text-white cursor-pointer"
+                              >
+                                Reject
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-xs text-slate-500">
+                      No ALS instructor courses submitted yet.
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {Array.isArray(detail.alternateEmails) &&
+                detail.alternateEmails.length > 0 && (
+                  <div className="rounded-lg border border-amber-200 bg-amber-50/70 p-3 text-xs">
+                    <span className="font-bold text-amber-950 block mb-1">
+                      Unverified / Conflicting Source Alternate Emails (Not Login-Authorized)
+                    </span>
+                    <div className="text-amber-900 font-mono text-[11px]">
+                      {JSON.stringify(detail.alternateEmails)}
+                    </div>
+                  </div>
+                )}
 
               {/* Historical Aliases & Audit Trail */}
               {(aliases.length > 0 || detail.legacyId) && (

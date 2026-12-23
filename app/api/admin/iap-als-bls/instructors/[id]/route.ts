@@ -4,9 +4,11 @@ import { verifyCsrf } from "@/lib/mbbs-foundation/authConfig";
 import { NO_STORE_RESPONSE_HEADERS } from "@/lib/iap-als-bls/portalConfig";
 import { prisma } from "@/lib/prisma";
 import {
+  CREDENTIAL_TITLE_BY_CATEGORY,
   deriveExpectedZoneFromState,
   finalizeRegistryRecordInTx,
   promoteImToAls,
+  recomputeRegistryActivityInTx,
   reviewInstructorChangeRequest,
   toRegistryZone,
   type RegistryCategory,
@@ -33,6 +35,7 @@ export async function GET(
       include: {
         auditLogs: { orderBy: { createdAt: "desc" } },
         changeRequests: { orderBy: { createdAt: "desc" } },
+        courseLogs: { orderBy: [{ courseDate: "desc" }, { createdAt: "desc" }] },
       },
     });
     if (!record) {
@@ -120,12 +123,26 @@ export async function PATCH(
           if (dup) throw new Error(`DUPLICATE_EMAIL:${dup.registryKey}`);
         }
 
-        // Preserve locked IDs & years when idLocked === true!
+        // Preserve locked IDs, categories & years when idLocked === true!
         const nextYear =
           !existing.idLocked &&
           body.idYear !== undefined &&
           body.idYear !== ""
             ? Number(body.idYear)
+            : undefined;
+
+        const nextCategoryRaw =
+          !existing.idLocked && typeof body.category === "string"
+            ? body.category.trim()
+            : "";
+        const nextCategoryNormalized =
+          nextCategoryRaw.toUpperCase() === "INSTRUCTOR"
+            ? "Instructor"
+            : nextCategoryRaw.toUpperCase();
+        const nextCategory =
+          !existing.idLocked &&
+          ["ALS", "BLS", "IM", "IP", "Instructor"].includes(nextCategoryNormalized)
+            ? (nextCategoryNormalized as RegistryCategory)
             : undefined;
 
         const patch = {
@@ -134,6 +151,10 @@ export async function PATCH(
           institution: optStr(body.institution),
           district: optStr(body.district),
           state: nextState,
+          category: nextCategory,
+          credentialTitle: nextCategory
+            ? CREDENTIAL_TITLE_BY_CATEGORY[nextCategory]
+            : undefined,
           currentZone:
             derivedZone ||
             toRegistryZone(typeof body.currentZone === "string" ? body.currentZone : undefined) ||
@@ -162,10 +183,14 @@ export async function PATCH(
               : undefined,
         };
 
-        const row = await tx.iAPAlsBlsInstructorRegistry.update({
+        await tx.iAPAlsBlsInstructorRegistry.update({
           where: { id },
           data: patch,
         });
+
+        const row = nextCategory
+          ? await recomputeRegistryActivityInTx(tx, id)
+          : await tx.iAPAlsBlsInstructorRegistry.findUniqueOrThrow({ where: { id } });
 
         await tx.iAPAlsBlsRegistryAuditLog.create({
           data: {
@@ -320,6 +345,77 @@ export async function PATCH(
         });
 
         return row;
+      });
+
+      return NextResponse.json(
+        { success: true, record: updated },
+        { headers: NO_STORE_RESPONSE_HEADERS }
+      );
+    }
+
+    if (action === "VERIFY_COURSE_LOG") {
+      const courseLogId =
+        typeof body.courseLogId === "string" ? body.courseLogId.trim() : "";
+      const decision =
+        body.decision === "VERIFIED" || body.decision === "REJECTED"
+          ? body.decision
+          : null;
+      if (!courseLogId || !decision) {
+        return NextResponse.json(
+          { success: false, error: "courseLogId and VERIFIED/REJECTED decision are required." },
+          { status: 400, headers: NO_STORE_RESPONSE_HEADERS }
+        );
+      }
+
+      const updated = await prisma.$transaction(async (tx) => {
+        const logRow = await tx.iAPAlsBlsInstructorCourseLog.findFirst({
+          where: { id: courseLogId, registryId: id },
+        });
+        if (!logRow) throw new Error("NOT_FOUND");
+
+        await tx.iAPAlsBlsInstructorCourseLog.update({
+          where: { id: logRow.id },
+          data: {
+            verificationStatus: decision,
+            verifiedBy: "Master Admin",
+            verifiedAt: new Date(),
+            reviewNote:
+              typeof body.reviewNote === "string" && body.reviewNote.trim()
+                ? body.reviewNote.trim()
+                : null,
+          },
+        });
+
+        const refreshed = await recomputeRegistryActivityInTx(tx, id);
+
+        await tx.iAPAlsBlsRegistryAuditLog.create({
+          data: {
+            registryId: refreshed.id,
+            registryKey: refreshed.registryKey,
+            actionType:
+              decision === "VERIFIED"
+                ? "COURSE_LOG_VERIFIED"
+                : "COURSE_LOG_REJECTED",
+            note:
+              (typeof body.reviewNote === "string" && body.reviewNote.trim()) ||
+              `Marked ALS instructor course (${logRow.courseDate.toISOString().split("T")[0]}) as ${decision}`,
+            metadata: {
+              courseLogId: logRow.id,
+              decision,
+              activityStatusAfter: refreshed.activityStatus,
+            },
+            adminPrincipal: "Master Admin",
+          },
+        });
+
+        return tx.iAPAlsBlsInstructorRegistry.findUnique({
+          where: { id },
+          include: {
+            auditLogs: { orderBy: { createdAt: "desc" } },
+            changeRequests: { orderBy: { createdAt: "desc" } },
+            courseLogs: { orderBy: [{ courseDate: "desc" }, { createdAt: "desc" }] },
+          },
+        });
       });
 
       return NextResponse.json(

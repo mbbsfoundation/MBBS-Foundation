@@ -34,6 +34,10 @@ export async function GET() {
           orderBy: { createdAt: "desc" },
           take: 15,
         },
+        courseLogs: {
+          orderBy: [{ courseDate: "desc" }, { createdAt: "desc" }],
+          take: 50,
+        },
       },
     });
 
@@ -73,10 +77,26 @@ export async function GET() {
           mobile: reg.mobile || "",
           reviewRequired: reg.reviewRequired,
           reviewReason: reg.reviewReason,
+          activityStatus: reg.activityStatus,
+          activityStatusNote: reg.activityStatusNote,
+          activityCoursesLast12Months: reg.activityCoursesLast12Months,
+          activityCoursesLast24Months: reg.activityCoursesLast24Months,
+          revalidationStatus: reg.revalidationStatus,
+          alternateEmails: Array.isArray(reg.alternateEmails) ? reg.alternateEmails : [],
           highlightedFields,
           historicalAliases: Array.isArray(reg.historicalAliases)
             ? reg.historicalAliases
             : [],
+          courseLogs: reg.courseLogs.map((cl) => ({
+            id: cl.id,
+            courseDate: cl.courseDate.toISOString().split("T")[0],
+            venue: cl.venue,
+            courseDirectorName: cl.courseDirectorName,
+            courseId: cl.courseId,
+            verificationStatus: cl.verificationStatus,
+            reviewNote: cl.reviewNote,
+            createdAt: cl.createdAt.toISOString(),
+          })),
           changeRequests: reg.changeRequests.map((cr) => ({
             id: cr.id,
             requestType: cr.requestType,

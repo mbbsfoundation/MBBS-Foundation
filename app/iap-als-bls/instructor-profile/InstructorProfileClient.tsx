@@ -15,6 +15,17 @@ interface ProfileChangeRequestDTO {
   createdAt: string;
 }
 
+interface CourseLogDTO {
+  id: string;
+  courseDate: string;
+  venue: string;
+  courseDirectorName: string;
+  courseId: string | null;
+  verificationStatus: string;
+  reviewNote: string | null;
+  createdAt: string;
+}
+
 interface InstructorProfileDTO {
   registryKey: string;
   instructorId: string | null;
@@ -38,7 +49,13 @@ interface InstructorProfileDTO {
   mobile: string;
   reviewRequired: boolean;
   reviewReason: string | null;
+  activityStatus: string | null;
+  activityStatusNote: string | null;
+  activityCoursesLast12Months: number;
+  activityCoursesLast24Months: number;
+  alternateEmails?: Array<{ email?: string; verified?: boolean }>;
   highlightedFields: string[];
+  courseLogs: CourseLogDTO[];
   changeRequests: ProfileChangeRequestDTO[];
 }
 
@@ -76,6 +93,15 @@ export default function InstructorProfileConfirmationPage() {
   const [submitting, setSubmitting] = useState(false);
   const [submitMsg, setSubmitMsg] = useState<string | null>(null);
   const [submitErr, setSubmitErr] = useState<string | null>(null);
+
+  // ALS Course Participation Log state (preceding 2 years)
+  const [courseDate, setCourseDate] = useState("");
+  const [courseVenue, setCourseVenue] = useState("");
+  const [courseDirector, setCourseDirector] = useState("");
+  const [courseIdOpt, setCourseIdOpt] = useState("");
+  const [courseBusy, setCourseBusy] = useState(false);
+  const [courseErr, setCourseErr] = useState<string | null>(null);
+  const [courseMsg, setCourseMsg] = useState<string | null>(null);
 
   const loadProfile = useCallback(async () => {
     setAuthLoading(true);
@@ -229,6 +255,60 @@ export default function InstructorProfileConfirmationPage() {
       }
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleAddCourseLog = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setCourseBusy(true);
+    setCourseErr(null);
+    setCourseMsg(null);
+    try {
+      const res = await fetch("/api/iap-als-bls/instructor-profile/courses", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          courseDate,
+          venue: courseVenue,
+          courseDirectorName: courseDirector,
+          courseId: courseIdOpt,
+        }),
+      });
+      const d = await res.json().catch(() => null);
+      if (!res.ok || !d?.success) {
+        setCourseErr(d?.error || "Unable to save ALS course participation.");
+      } else {
+        setCourseDate("");
+        setCourseVenue("");
+        setCourseDirector("");
+        setCourseIdOpt("");
+        setCourseMsg("Course entry saved and ALS activity status recalculated.");
+        await loadProfile();
+      }
+    } catch {
+      setCourseErr("Network error saving course entry.");
+    } finally {
+      setCourseBusy(false);
+    }
+  };
+
+  const handleDeleteCourseLog = async (courseLogId: string) => {
+    setCourseBusy(true);
+    setCourseErr(null);
+    setCourseMsg(null);
+    try {
+      const res = await fetch(
+        `/api/iap-als-bls/instructor-profile/courses?id=${encodeURIComponent(courseLogId)}`,
+        { method: "DELETE" }
+      );
+      const d = await res.json().catch(() => null);
+      if (!res.ok || !d?.success) {
+        setCourseErr(d?.error || "Unable to delete course entry.");
+      } else {
+        await loadProfile();
+      }
+    } finally {
+      setCourseBusy(false);
     }
   };
 
@@ -389,6 +469,47 @@ export default function InstructorProfileConfirmationPage() {
                   <span className="font-bold">{profile.idYear ?? "Pending"}</span>
                 </div>
               </div>
+
+              {profile.category === "ALS" && (
+                <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div>
+                    <div className="font-bold text-[#0f2942] flex items-center gap-2">
+                      <span>ALS Instructor Activity Status:</span>
+                      <span
+                        className={`rounded px-2 py-0.5 text-[11px] font-bold ${
+                          profile.activityStatus === "ACTIVE"
+                            ? "bg-emerald-100 text-emerald-900"
+                            : "bg-amber-100 text-amber-950"
+                        }`}
+                      >
+                        {profile.activityStatus === "ACTIVE" ? "ACTIVE" : "DORMANT"}
+                      </span>
+                    </div>
+                    <p className="text-slate-600 mt-0.5">
+                      {profile.activityStatusNote ||
+                        "Pending Profile and Course Activity Verification"}
+                    </p>
+                    <p className="text-[11px] text-slate-500 mt-0.5">
+                      Tracked separately from ID allocation: dormant status never invalidates assigned Instructor IDs.
+                    </p>
+                  </div>
+                  <div className="text-left sm:text-right shrink-0">
+                    <div className="font-semibold text-slate-800">
+                      Distinct ALS Courses: {profile.activityCoursesLast12Months} (12m) /{" "}
+                      {profile.activityCoursesLast24Months} (24m)
+                    </div>
+                    <div className="text-[11px] text-slate-500">
+                      Active criterion: &ge;2 in 12m or &ge;3 in 24m
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {profile.category === "BLS" && (
+                <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-xs text-slate-700">
+                  <strong>Standalone BLS Instructor:</strong> ALS course activity criteria do not apply.
+                </div>
+              )}
 
               {(profile.reviewReason || profile.highlightedFields.length > 0) && (
                 <div className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-950 space-y-1">
@@ -639,6 +760,149 @@ export default function InstructorProfileConfirmationPage() {
                 </button>
               </div>
             </form>
+
+            {/* Repeatable ALS Course Participation Section (Preceding 2 Years) */}
+            {profile.category === "ALS" && (
+              <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-2xs space-y-4">
+                <div>
+                  <h3 className="text-base font-bold text-[#0f2942]">
+                    ALS Courses Attended as Instructor (Preceding 2 Years)
+                  </h3>
+                  <p className="text-xs text-slate-600 mt-0.5">
+                    Add each distinct ALS provider course where you served as instructor in the preceding 24 months. Activity status is computed immediately from distinct submitted courses while administrative verification is retained per entry.
+                  </p>
+                </div>
+
+                {courseErr && (
+                  <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-900 font-semibold">
+                    {courseErr}
+                  </div>
+                )}
+                {courseMsg && (
+                  <div className="rounded-xl border border-emerald-300 bg-emerald-50 p-3 text-xs text-emerald-950 font-semibold">
+                    {courseMsg}
+                  </div>
+                )}
+
+                <form
+                  onSubmit={handleAddCourseLog}
+                  className="rounded-xl border border-slate-200 bg-slate-50 p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs"
+                >
+                  <div>
+                    <label className="block font-semibold text-slate-800 mb-1">
+                      Course Date <span className="text-red-600">*</span>
+                    </label>
+                    <input
+                      type="date"
+                      required
+                      value={courseDate}
+                      onChange={(e) => setCourseDate(e.target.value)}
+                      className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-800 mb-1">
+                      Venue <span className="text-red-600">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={courseVenue}
+                      onChange={(e) => setCourseVenue(e.target.value)}
+                      placeholder="Hospital / City"
+                      className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-800 mb-1">
+                      Name of Course Director <span className="text-red-600">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={courseDirector}
+                      onChange={(e) => setCourseDirector(e.target.value)}
+                      placeholder="Dr. Full Name"
+                      className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-800 mb-1">
+                      Course ID (Optional)
+                    </label>
+                    <input
+                      type="text"
+                      value={courseIdOpt}
+                      onChange={(e) => setCourseIdOpt(e.target.value)}
+                      placeholder="If available"
+                      className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2"
+                    />
+                  </div>
+                  <div className="sm:col-span-2 lg:col-span-4 flex justify-end">
+                    <button
+                      type="submit"
+                      disabled={courseBusy}
+                      className="rounded-lg bg-teal-700 hover:bg-teal-800 px-4 py-2 font-bold text-white cursor-pointer"
+                    >
+                      {courseBusy ? "Saving..." : "+ Add Course Participation"}
+                    </button>
+                  </div>
+                </form>
+
+                {profile.courseLogs && profile.courseLogs.length > 0 ? (
+                  <div className="space-y-2 text-xs">
+                    {profile.courseLogs.map((cl) => (
+                      <div
+                        key={cl.id}
+                        className="rounded-xl border border-slate-200 bg-white p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                      >
+                        <div>
+                          <div className="font-bold text-[#0f2942]">
+                            {cl.courseDate} &mdash; {cl.venue}
+                          </div>
+                          <div className="text-slate-600">
+                            Course Director: {cl.courseDirectorName}
+                            {cl.courseId ? ` • Course ID: ${cl.courseId}` : ""}
+                          </div>
+                          {cl.reviewNote && (
+                            <div className="text-slate-500 mt-0.5">
+                              Review Note: {cl.reviewNote}
+                            </div>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-2 self-start sm:self-center">
+                          <span
+                            className={`rounded px-2 py-0.5 text-[11px] font-bold ${
+                              cl.verificationStatus === "VERIFIED"
+                                ? "bg-emerald-100 text-emerald-900"
+                                : cl.verificationStatus === "REJECTED"
+                                ? "bg-rose-100 text-rose-900"
+                                : "bg-amber-100 text-amber-900"
+                            }`}
+                          >
+                            {cl.verificationStatus}
+                          </span>
+                          {cl.verificationStatus === "SUBMITTED" && (
+                            <button
+                              type="button"
+                              disabled={courseBusy}
+                              onClick={() => handleDeleteCourseLog(cl.id)}
+                              className="text-[11px] font-semibold text-rose-700 hover:underline cursor-pointer"
+                            >
+                              Remove
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-xs text-slate-500">
+                    No ALS instructor courses recorded yet in the preceding 24 months.
+                  </p>
+                )}
+              </section>
+            )}
 
             {/* Submitted Requests History */}
             {profile.changeRequests.length > 0 && (

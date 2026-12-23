@@ -34,7 +34,8 @@ function createPrismaClient(): PrismaClient {
     "iAPAlsBlsInstructorRegistry" in cachedClient &&
     "iAPAlsBlsRegistryAuditLog" in cachedClient &&
     "iAPAlsBlsInstructorVerificationToken" in cachedClient &&
-    "iAPAlsBlsInstructorChangeRequest" in cachedClient
+    "iAPAlsBlsInstructorChangeRequest" in cachedClient &&
+    "iAPAlsBlsInstructorCourseLog" in cachedClient
   ) {
     return globalForPrisma.prisma!;
   }

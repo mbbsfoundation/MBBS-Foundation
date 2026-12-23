@@ -1328,19 +1328,54 @@ model IAPAlsBlsInstructorRegistry {
   profileUpdateFields      String?
 
   // Priority 2 protection & provenance metadata (non-breaking additive)
-  userConfirmedAt          DateTime?
-  userConfirmedFields      Json?
-  historicalAliases        Json?
-  sourceSnapshotLabel      String?
+  userConfirmedAt              DateTime?
+  userConfirmedFields          Json?
+  historicalAliases            Json?
+  sourceSnapshotLabel          String?
 
-  createdAt                DateTime  @default(now())
-  updatedAt                DateTime  @updatedAt
+  // Activity tracking, alternate email provenance & revalidation compatibility hooks (additive)
+  alternateEmails              Json?
+  activityStatus               String?
+  activityStatusNote           String?
+  activityCoursesLast12Months  Int       @default(0)
+  activityCoursesLast24Months  Int       @default(0)
+  activityEvaluatedAt          DateTime?
+  revalidationStatus           String?
+  revalidationValidUntil       DateTime?
 
-  auditLogs                IAPAlsBlsRegistryAuditLog[]
-  changeRequests           IAPAlsBlsInstructorChangeRequest[]
+  createdAt                    DateTime  @default(now())
+  updatedAt                    DateTime  @updatedAt
+
+  auditLogs                    IAPAlsBlsRegistryAuditLog[]
+  changeRequests               IAPAlsBlsInstructorChangeRequest[]
+  courseLogs                   IAPAlsBlsInstructorCourseLog[]
 
   @@index([normalizedEmail, category, idLocked, nominationLookupEligible])
   @@index([category, idLocked])
+  @@index([category, activityStatus])
+}
+
+model IAPAlsBlsInstructorCourseLog {
+  id                 String                      @id @default(cuid())
+  registryId         String
+  registryKey        String
+  courseDate         DateTime
+  venue              String
+  courseDirectorName String
+  courseId           String?
+  dedupeFingerprint  String
+  verificationStatus String                      @default("SUBMITTED")
+  verifiedBy         String?
+  verifiedAt         DateTime?
+  reviewNote         String?
+  createdAt          DateTime                    @default(now())
+  updatedAt          DateTime                    @updatedAt
+
+  registry           IAPAlsBlsInstructorRegistry @relation(fields: [registryId], references: [id], onDelete: Cascade)
+
+  @@unique([registryId, dedupeFingerprint])
+  @@index([registryId, courseDate])
+  @@index([verificationStatus, createdAt])
 }
 
 model IAPAlsBlsRegistryAuditLog {

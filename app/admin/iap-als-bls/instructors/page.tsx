@@ -32,6 +32,8 @@ interface RegistrySummary {
   pendingProposed: number;
   withheld: number;
   deferredIp: number;
+  alsActive?: number;
+  alsDormant?: number;
   nominationLookupEligible: number;
   generalLookupEligible: number;
   pendingChangeRequests: number;
@@ -84,6 +86,7 @@ export default function IapInstructorRegistryAdminPage() {
   const [zone, setZone] = useState("ALL");
   const [statusGroup, setStatusGroup] = useState("ALL");
   const [pendingReason, setPendingReason] = useState("ALL");
+  const [activityStatus, setActivityStatus] = useState("ALL");
   const [page, setPage] = useState(1);
   const pageSize = 50;
 
@@ -114,6 +117,7 @@ export default function IapInstructorRegistryAdminPage() {
       if (zone !== "ALL") qs.set("zone", zone);
       if (statusGroup !== "ALL") qs.set("statusGroup", statusGroup);
       if (pendingReason !== "ALL") qs.set("pendingReason", pendingReason);
+      if (activityStatus !== "ALL") qs.set("activityStatus", activityStatus);
       qs.set("page", String(page));
       qs.set("pageSize", String(pageSize));
 
@@ -134,7 +138,7 @@ export default function IapInstructorRegistryAdminPage() {
     } finally {
       setLoading(false);
     }
-  }, [search, category, zone, statusGroup, pendingReason, page]);
+  }, [search, category, zone, statusGroup, pendingReason, activityStatus, page]);
 
   const loadRequests = useCallback(async () => {
     const res = await fetch("/api/admin/iap-als-bls/instructors/requests?status=ALL");
@@ -523,7 +527,7 @@ export default function IapInstructorRegistryAdminPage() {
 
         {/* Filter Bar */}
         <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs space-y-3">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 text-xs">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 text-xs">
             <input
               value={search}
               onChange={(e) => {
@@ -560,6 +564,19 @@ export default function IapInstructorRegistryAdminPage() {
               <option value="BLS">BLS</option>
               <option value="IM">IM</option>
               <option value="IP">IP</option>
+              <option value="Instructor">Instructor (Unresolved)</option>
+            </select>
+            <select
+              value={activityStatus}
+              onChange={(e) => {
+                setActivityStatus(e.target.value);
+                setPage(1);
+              }}
+              className="rounded-xl border border-slate-300 px-3 py-2 bg-white"
+            >
+              <option value="ALL">All Activity ({summary?.alsActive ?? 0} Active / {summary?.alsDormant ?? 0} Dormant)</option>
+              <option value="ACTIVE">ALS Active ({summary?.alsActive ?? 0})</option>
+              <option value="DORMANT">ALS Dormant ({summary?.alsDormant ?? 0})</option>
             </select>
             <select
               value={zone}
@@ -685,6 +702,17 @@ export default function IapInstructorRegistryAdminPage() {
                       <td className="px-3 py-2.5">
                         <div className="font-bold">{r.category}</div>
                         <div className="text-[11px] text-slate-600">{r.idStatus}</div>
+                        {r.category === "ALS" && r.activityStatus && (
+                          <span
+                            className={`mt-0.5 inline-block rounded px-1.5 py-0.2 text-[10px] font-bold ${
+                              r.activityStatus === "ACTIVE"
+                                ? "bg-emerald-100 text-emerald-900"
+                                : "bg-slate-100 text-slate-700"
+                            }`}
+                          >
+                            {r.activityStatus} ({r.activityCoursesLast12Months ?? 0}/{r.activityCoursesLast24Months ?? 0})
+                          </span>
+                        )}
                       </td>
                       <td className="px-3 py-2.5">
                         <div>{r.state || "—"}</div>

@@ -6,6 +6,7 @@ import { NO_STORE_RESPONSE_HEADERS } from "@/lib/iap-als-bls/portalConfig";
 import { prisma } from "@/lib/prisma";
 import {
   CREDENTIAL_TITLE_BY_CATEGORY,
+  DORMANT_PENDING_ACTIVITY_NOTE,
   deriveExpectedZoneFromState,
   finalizeRegistryRecordInTx,
   getAdminInstructorRegistryDashboard,
@@ -32,6 +33,7 @@ export async function GET(request: NextRequest) {
       zone: sp.get("zone") || "ALL",
       statusGroup: sp.get("statusGroup") || "ALL",
       pendingReason: sp.get("pendingReason") || "ALL",
+      activityStatus: sp.get("activityStatus") || "ALL",
       page: Number(sp.get("page") || 1),
       pageSize: Number(sp.get("pageSize") || 50),
     });
@@ -97,19 +99,19 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (!["ALS", "BLS", "IM", "IP"].includes(categoryRaw)) {
+    if (!["ALS", "BLS", "IM", "IP", "Instructor"].includes(categoryRaw === "INSTRUCTOR" ? "Instructor" : categoryRaw)) {
       return NextResponse.json(
         { success: false, error: "Invalid instructor category." },
         { status: 400, headers: NO_STORE_RESPONSE_HEADERS }
       );
     }
-    const category = categoryRaw as RegistryCategory;
+    const category = (categoryRaw === "INSTRUCTOR" ? "Instructor" : categoryRaw) as RegistryCategory;
 
-    if (finalizeImmediately && category === "IP") {
+    if (finalizeImmediately && (category === "IP" || category === "Instructor")) {
       return NextResponse.json(
         {
           success: false,
-          error: "IP is a deferred tracking category and cannot be finalized here.",
+          error: "Unresolved or deferred category cannot be finalized before resolution.",
         },
         { status: 400, headers: NO_STORE_RESPONSE_HEADERS }
       );
@@ -186,6 +188,8 @@ export async function POST(request: NextRequest) {
           nominationLookupEligible: false,
           reviewRequired: !finalizeImmediately,
           reviewReason: finalizeImmediately ? null : "Added by admin for verification",
+          activityStatus: category === "ALS" ? "DORMANT" : null,
+          activityStatusNote: category === "ALS" ? DORMANT_PENDING_ACTIVITY_NOTE : null,
           sourceSnapshotLabel: "ADMIN_MANUAL_ENTRY",
         },
       });
