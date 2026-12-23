@@ -165,51 +165,71 @@ export default function SelfNominationForm({
   const [copiedRef, setCopiedRef] = useState<boolean>(false);
   const submittingRef = useRef<boolean>(false);
 
-  // ALS Instructor ID email lookup disclosure state (does not authenticate/grant profile access)
+  // Eligible ALS Instructor ID lookup disclosure state (does not authenticate/grant profile access)
   const [lookupOpen, setLookupOpen] = useState<boolean>(false);
-  const [lookupEmail, setLookupEmail] = useState<string>("");
+  const [lookupQuery, setLookupQuery] = useState<string>("");
   const [lookupLoading, setLookupLoading] = useState<boolean>(false);
   const [lookupError, setLookupError] = useState<string | null>(null);
   const [lookupNotFoundMsg, setLookupNotFoundMsg] = useState<string | null>(null);
-  const [lookupResult, setLookupResult] = useState<{
-    instructorId: string;
-    qualificationYear: number;
-  } | null>(null);
+  const [lookupMatches, setLookupMatches] = useState<
+    Array<{
+      instructorName: string;
+      instructorId: string;
+      state: string;
+      zone: string;
+      qualificationYear: number;
+    }>
+  >([]);
+  const [lookupTotalMatches, setLookupTotalMatches] = useState<number>(0);
+  const [lookupHasMore, setLookupHasMore] = useState<boolean>(false);
 
   const openInstructorLookup = () => {
     setLookupOpen((prev) => {
       const next = !prev;
       if (next) {
-        if (form.email.trim()) {
-          setLookupEmail(form.email.trim());
-        }
         setLookupError(null);
         setLookupNotFoundMsg(null);
-        setLookupResult(null);
       }
       return next;
     });
   };
 
   const handleInstructorLookup = async () => {
-    const trimmed = lookupEmail.trim().toLowerCase();
-    if (!trimmed || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(trimmed)) {
-      setLookupError("Please enter a valid registered email address.");
+    const trimmed = lookupQuery.trim();
+    if (!trimmed) {
+      setLookupError(
+        "Please enter an Instructor Name, 10-digit Mobile Number, or Email address."
+      );
       setLookupNotFoundMsg(null);
-      setLookupResult(null);
+      setLookupMatches([]);
+      setLookupTotalMatches(0);
+      setLookupHasMore(false);
+      return;
+    }
+
+    if (trimmed.includes("@") && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(trimmed)) {
+      setLookupError(
+        "Please enter a valid email address, 10-digit mobile number, or instructor name."
+      );
+      setLookupNotFoundMsg(null);
+      setLookupMatches([]);
+      setLookupTotalMatches(0);
+      setLookupHasMore(false);
       return;
     }
 
     setLookupLoading(true);
     setLookupError(null);
     setLookupNotFoundMsg(null);
-    setLookupResult(null);
+    setLookupMatches([]);
+    setLookupTotalMatches(0);
+    setLookupHasMore(false);
 
     try {
       const res = await fetch("/api/iap-als-bls/instructor-lookup", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: trimmed }),
+        body: JSON.stringify({ query: trimmed }),
       });
       const data = await res.json().catch(() => null);
 
@@ -221,15 +241,22 @@ export default function SelfNominationForm({
         return;
       }
 
-      if (data.found && data.instructorId && data.qualificationYear) {
-        setLookupResult({
-          instructorId: String(data.instructorId),
-          qualificationYear: Number(data.qualificationYear),
-        });
+      if (data.found && Array.isArray(data.matches) && data.matches.length > 0) {
+        setLookupMatches(
+          data.matches.map((m: Record<string, unknown>) => ({
+            instructorName: String(m.instructorName || ""),
+            instructorId: String(m.instructorId || ""),
+            state: String(m.state || ""),
+            zone: String(m.zone || ""),
+            qualificationYear: Number(m.qualificationYear || 0),
+          }))
+        );
+        setLookupTotalMatches(Number(data.totalMatches || data.matches.length));
+        setLookupHasMore(Boolean(data.hasMore));
       } else {
         setLookupNotFoundMsg(
           data.message ||
-            "No finalized ALS Instructor ID was found for this email. Please check your registered email address or contact your zonal coordinator. You may enter your existing ALS Instructor ID manually."
+            "No matching confirmed ALS Instructor record was found. Please check the Name, Mobile Number, or Email entered, or enter your existing ALS Instructor ID manually."
         );
       }
     } catch {
@@ -241,15 +268,24 @@ export default function SelfNominationForm({
     }
   };
 
-  const handleUseLookedUpId = () => {
-    if (!lookupResult) return;
+  const handleSelectLookedUpInstructor = (match: {
+    instructorName: string;
+    instructorId: string;
+    state: string;
+    zone: string;
+    qualificationYear: number;
+  }) => {
     setForm((prev) => ({
       ...prev,
-      alsInstructorId: lookupResult.instructorId,
-      yearBecameAlsInstructor: String(lookupResult.qualificationYear),
+      alsInstructorId: match.instructorId,
+      ...(match.qualificationYear > 0
+        ? { yearBecameAlsInstructor: String(match.qualificationYear) }
+        : {}),
     }));
     clearFieldError("alsInstructorId");
-    clearFieldError("yearBecameAlsInstructor");
+    if (match.qualificationYear > 0) {
+      clearFieldError("yearBecameAlsInstructor");
+    }
     setLookupOpen(false);
   };
 
@@ -1422,13 +1458,13 @@ export default function SelfNominationForm({
                 <div className="flex items-start justify-between gap-2">
                   <div className="space-y-0.5">
                     <label
-                      htmlFor="lookupRegisteredEmail"
+                      htmlFor="lookupInstructorQuery"
                       className="block text-xs font-bold text-[#0f2942]"
                     >
-                      Registered email address
+                      Search Eligible ALS Instructor Records
                     </label>
                     <p className="text-[11px] text-slate-600">
-                      Enter your exact IAP ALS registered email to retrieve a finalized ALS Instructor ID.
+                      Search confirmed ALS instructors by full or partial name, complete 10-digit mobile number, or registered email.
                     </p>
                   </div>
                   <button
@@ -1442,11 +1478,11 @@ export default function SelfNominationForm({
 
                 <div className="flex flex-col sm:flex-row gap-2">
                   <input
-                    id="lookupRegisteredEmail"
-                    type="email"
-                    value={lookupEmail}
+                    id="lookupInstructorQuery"
+                    type="text"
+                    value={lookupQuery}
                     onChange={(e) => {
-                      setLookupEmail(e.target.value);
+                      setLookupQuery(e.target.value);
                       setLookupError(null);
                     }}
                     onKeyDown={(e) => {
@@ -1455,7 +1491,7 @@ export default function SelfNominationForm({
                         handleInstructorLookup();
                       }
                     }}
-                    placeholder="name@example.com"
+                    placeholder="Search by Name, Mobile Number or Email"
                     className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-700/20 focus:border-teal-700"
                   />
                   <button
@@ -1464,7 +1500,7 @@ export default function SelfNominationForm({
                     disabled={lookupLoading}
                     className="rounded-lg bg-[#0f2942] hover:bg-teal-800 disabled:bg-slate-400 px-3.5 py-2 text-xs font-bold text-white transition whitespace-nowrap shrink-0 cursor-pointer"
                   >
-                    {lookupLoading ? "Searching..." : "Find my ID"}
+                    {lookupLoading ? "Searching..." : "Search"}
                   </button>
                 </div>
 
@@ -1478,33 +1514,60 @@ export default function SelfNominationForm({
                   </p>
                 )}
 
-                {lookupResult && (
-                  <div className="rounded-md border border-teal-300 bg-white px-3.5 py-3 space-y-2">
-                    <div className="text-xs sm:text-sm text-slate-800 space-y-0.5">
-                      <p>
-                        <span className="font-semibold text-slate-600">
-                          Your ALS Instructor ID:{" "}
-                        </span>
-                        <span className="font-mono font-bold text-[#0f2942]">
-                          {lookupResult.instructorId}
-                        </span>
-                      </p>
-                      <p>
-                        <span className="font-semibold text-slate-600">
-                          Year of becoming an IAP ALS Instructor:{" "}
-                        </span>
-                        <span className="font-bold text-[#0f2942]">
-                          {lookupResult.qualificationYear}
-                        </span>
-                      </p>
+                {lookupMatches.length > 0 && (
+                  <div className="space-y-2">
+                    <p className="text-[11px] font-semibold text-slate-700">
+                      {lookupMatches.length > 1
+                        ? `Found ${lookupTotalMatches} matching records. Please select your record below:`
+                        : "Matching confirmed ALS instructor record:"}
+                    </p>
+
+                    <div className="space-y-2 max-h-72 overflow-y-auto pr-0.5">
+                      {lookupMatches.map((match) => (
+                        <div
+                          key={match.instructorId}
+                          className="rounded-md border border-teal-300 bg-white px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+                        >
+                          <div className="text-xs text-slate-800 space-y-0.5">
+                            <p className="font-bold text-[#0f2942] text-sm">
+                              {match.instructorName}
+                            </p>
+                            <p>
+                              <span className="font-semibold text-slate-600">
+                                Instructor ID:{" "}
+                              </span>
+                              <span className="font-mono font-bold text-[#0f2942]">
+                                {match.instructorId}
+                              </span>
+                            </p>
+                            <p className="text-[11px] text-slate-600">
+                              <span>
+                                <strong className="text-slate-700">State:</strong>{" "}
+                                {match.state || "—"}
+                              </span>
+                              <span className="mx-2 text-slate-300">|</span>
+                              <span>
+                                <strong className="text-slate-700">Zone:</strong>{" "}
+                                {match.zone || "—"}
+                              </span>
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleSelectLookedUpInstructor(match)}
+                            className="rounded-lg bg-teal-700 hover:bg-teal-800 px-3.5 py-1.5 text-xs font-bold text-white transition whitespace-nowrap shrink-0 self-start sm:self-center cursor-pointer"
+                          >
+                            Select Instructor
+                          </button>
+                        </div>
+                      ))}
                     </div>
-                    <button
-                      type="button"
-                      onClick={handleUseLookedUpId}
-                      className="rounded-lg bg-teal-700 hover:bg-teal-800 px-3.5 py-1.5 text-xs font-bold text-white transition cursor-pointer"
-                    >
-                      Use this ID
-                    </button>
+
+                    {lookupHasMore && (
+                      <p className="text-[11px] text-slate-600">
+                        Showing top 10 matches. Refine your search with full name, 10-digit mobile number, or email to narrow down results.
+                      </p>
+                    )}
                   </div>
                 )}
               </div>

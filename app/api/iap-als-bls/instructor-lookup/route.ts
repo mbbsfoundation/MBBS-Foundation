@@ -8,21 +8,22 @@ import {
 } from "@/lib/iap-als-bls/nominationService";
 import {
   enforceInstructorLookupRateLimit,
-  lookupEligibleAlsInstructorByEmail,
   LOOKUP_NOT_FOUND_MESSAGE,
+  lookupEligibleAlsInstructors,
+  LookupValidationError,
+  parseInstructorLookupQuery,
 } from "@/lib/iap-als-bls/instructorLookup";
 
 export const dynamic = "force-dynamic";
 
 const MAX_LOOKUP_BODY_BYTES = 2048;
-const STRICT_EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 /**
  * POST /api/iap-als-bls/instructor-lookup
  *
- * Exact normalized-email lookup returning ONLY an approved, locked ALS Instructor ID
- * and qualification year for eligible registry records.
- * Never returns names, emails, phones, status histories, IM tracking IDs, or profile data.
+ * Eligible confirmed ALS Instructor lookup by Name, complete 10-digit Mobile Number, or Email.
+ * Maintains strict eligibility rules and never returns emails, mobile numbers, addresses,
+ * IM tracking codes, BLS, IP, or unapproved ALS records.
  */
 export async function POST(request: NextRequest) {
   if (!verifyCsrf(request)) {
@@ -94,38 +95,35 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(
       {
         success: false,
-        error: "INVALID_REQUEST",
-        message: "Please provide a valid registered email address.",
+        error: "INVALID_QUERY",
+        message: "Please enter a Name, 10-digit Mobile Number, or Email address.",
       },
       { status: 400, headers: NO_STORE_RESPONSE_HEADERS }
     );
   }
 
-  const rawEmail = (parsedBody as Record<string, unknown>).email;
-  if (typeof rawEmail !== "string") {
-    return NextResponse.json(
-      {
-        success: false,
-        error: "INVALID_EMAIL",
-        message: "Please enter a valid registered email address.",
-      },
-      { status: 400, headers: NO_STORE_RESPONSE_HEADERS }
-    );
-  }
+  const bodyObj = parsedBody as Record<string, unknown>;
+  const rawQuery = bodyObj.query !== undefined ? bodyObj.query : bodyObj.email;
 
-  const normalizedEmail = rawEmail.trim().toLowerCase();
-  if (
-    !normalizedEmail ||
-    normalizedEmail.length > 254 ||
-    normalizedEmail.includes("*") ||
-    normalizedEmail.includes("%") ||
-    !STRICT_EMAIL_REGEX.test(normalizedEmail)
-  ) {
+  let parsedQuery;
+  try {
+    parsedQuery = parseInstructorLookupQuery(rawQuery);
+  } catch (valErr: unknown) {
+    if (valErr instanceof LookupValidationError) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "INVALID_QUERY",
+          message: valErr.message,
+        },
+        { status: 400, headers: NO_STORE_RESPONSE_HEADERS }
+      );
+    }
     return NextResponse.json(
       {
         success: false,
-        error: "INVALID_EMAIL",
-        message: "Please enter a valid registered email address.",
+        error: "INVALID_QUERY",
+        message: "Please provide a valid search query.",
       },
       { status: 400, headers: NO_STORE_RESPONSE_HEADERS }
     );
@@ -133,7 +131,10 @@ export async function POST(request: NextRequest) {
 
   try {
     const clientIp = getTrustedClientIp(request);
-    await enforceInstructorLookupRateLimit({ clientIp, normalizedEmail });
+    await enforceInstructorLookupRateLimit({
+      clientIp,
+      rateLimitKey: parsedQuery.rateLimitKey,
+    });
   } catch (rateErr: unknown) {
     if (rateErr instanceof RateLimitExceededError) {
       return NextResponse.json(
@@ -177,12 +178,15 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const result = await lookupEligibleAlsInstructorByEmail(normalizedEmail);
-    if (!result.found || !result.instructorId || !result.qualificationYear) {
+    const result = await lookupEligibleAlsInstructors(parsedQuery);
+    if (!result.found || result.matches.length === 0) {
       return NextResponse.json(
         {
           success: true,
           found: false,
+          matches: [],
+          totalMatches: 0,
+          hasMore: false,
           message: LOOKUP_NOT_FOUND_MESSAGE,
         },
         { status: 200, headers: NO_STORE_RESPONSE_HEADERS }
@@ -193,8 +197,9 @@ export async function POST(request: NextRequest) {
       {
         success: true,
         found: true,
-        instructorId: result.instructorId,
-        qualificationYear: result.qualificationYear,
+        matches: result.matches,
+        totalMatches: result.totalMatches,
+        hasMore: result.hasMore,
       },
       { status: 200, headers: NO_STORE_RESPONSE_HEADERS }
     );
@@ -210,4 +215,3 @@ export async function POST(request: NextRequest) {
     );
   }
 }
-
