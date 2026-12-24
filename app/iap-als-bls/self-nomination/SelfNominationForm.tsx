@@ -1513,203 +1513,218 @@ export default function SelfNominationForm({
             <FieldError message={fieldErrors.iapMembershipNumber} />
           </div>
 
-          {/* ALS Instructor ID */}
-          <div>
-            <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+          {/* Instructor ID, Year & Action Panel Grid */}
+          <div className="sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-5 items-start">
+            {/* ALS Instructor ID */}
+            <div className="order-1 sm:col-start-1 sm:row-start-1 sm:row-span-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                <label
+                  htmlFor="alsInstructorId"
+                  className="block text-sm font-semibold text-slate-800"
+                >
+                  ALS Instructor Identification / Registration Number{" "}
+                  <span className="text-red-600">*</span>
+                </label>
+                <button
+                  type="button"
+                  onClick={openInstructorLookup}
+                  aria-expanded={lookupOpen}
+                  className="text-xs font-semibold text-[#0f2942] hover:text-teal-800 underline underline-offset-2 cursor-pointer"
+                >
+                  Find my Instructor ID
+                </button>
+              </div>
+              <input
+                id="alsInstructorId"
+                name="alsInstructorId"
+                type="text"
+                value={form.alsInstructorId}
+                onChange={(e) => {
+                  updateField("alsInstructorId", e.target.value);
+                  setProfilePopulateNotice(null);
+                }}
+                placeholder="Enter ALS Instructor ID"
+                className={inputClasses(Boolean(fieldErrors.alsInstructorId))}
+              />
+              <FieldError message={fieldErrors.alsInstructorId} />
+
+              {profilePopulateNotice && (
+                <p className="mt-1.5 rounded-md border border-teal-200 bg-teal-50 px-2.5 py-1.5 text-xs font-medium text-teal-900">
+                  {profilePopulateNotice}
+                </p>
+              )}
+
+              {lookupOpen && (
+                <div
+                  role="region"
+                  aria-label="Find my ALS Instructor ID"
+                  className="mt-2.5 rounded-lg border border-sky-200 bg-sky-50/70 p-3.5 space-y-3"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="space-y-0.5">
+                      <label
+                        htmlFor="lookupInstructorQuery"
+                        className="block text-xs font-bold text-[#0f2942]"
+                      >
+                        Search Eligible ALS Instructor Records
+                      </label>
+                      <p className="text-[11px] text-slate-600">
+                        Search confirmed ALS instructors by full or partial name, complete 10-digit mobile number, or registered email.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setLookupOpen(false)}
+                      className="text-xs font-medium text-slate-500 hover:text-slate-800 cursor-pointer shrink-0"
+                    >
+                      Close
+                    </button>
+                  </div>
+
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <input
+                      id="lookupInstructorQuery"
+                      type="text"
+                      value={lookupQuery}
+                      onChange={(e) => {
+                        setLookupQuery(e.target.value);
+                        setLookupError(null);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          handleInstructorLookup();
+                        }
+                      }}
+                      placeholder="Search by Name, Mobile Number or Email"
+                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-700/20 focus:border-teal-700"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleInstructorLookup}
+                      disabled={lookupLoading}
+                      className="rounded-lg bg-[#0f2942] hover:bg-teal-800 disabled:bg-slate-400 px-3.5 py-2 text-xs font-bold text-white transition whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      {lookupLoading ? "Searching..." : "Search"}
+                    </button>
+                  </div>
+
+                  {lookupError && (
+                    <p className="text-xs text-red-700 font-medium">{lookupError}</p>
+                  )}
+
+                  {lookupNotFoundMsg && (
+                    <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-950 leading-relaxed">
+                      {lookupNotFoundMsg}
+                    </p>
+                  )}
+
+                  {lookupMatches.length > 0 && (
+                    <div className="space-y-2">
+                      <p className="text-[11px] font-semibold text-slate-700">
+                        {lookupMatches.length > 1
+                          ? `Found ${lookupTotalMatches} matching records. Please select your record below:`
+                          : "Matching confirmed ALS instructor record:"}
+                      </p>
+
+                      <div className="space-y-2 max-h-72 overflow-y-auto pr-0.5">
+                        {lookupMatches.map((match) => (
+                          <div
+                            key={match.instructorId}
+                            className="rounded-md border border-teal-300 bg-white px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+                          >
+                            <div className="text-xs text-slate-800 space-y-0.5">
+                              <p className="font-bold text-[#0f2942] text-sm">
+                                {match.instructorName}
+                              </p>
+                              <p>
+                                <span className="font-semibold text-slate-600">
+                                  Instructor ID:{" "}
+                                </span>
+                                <span className="font-mono font-bold text-[#0f2942]">
+                                  {match.instructorId}
+                                </span>
+                              </p>
+                              <p className="text-[11px] text-slate-600">
+                                <span>
+                                  <strong className="text-slate-700">State:</strong>{" "}
+                                  {match.state || "—"}
+                                </span>
+                                <span className="mx-2 text-slate-300">|</span>
+                                <span>
+                                  <strong className="text-slate-700">Zone:</strong>{" "}
+                                  {match.zone || "—"}
+                                </span>
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => handleSelectLookedUpInstructor(match)}
+                              className="rounded-lg bg-teal-700 hover:bg-teal-800 px-3.5 py-1.5 text-xs font-bold text-white transition whitespace-nowrap shrink-0 self-start sm:self-center cursor-pointer"
+                            >
+                              Select Instructor
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+
+                      {lookupHasMore && (
+                        <p className="text-[11px] text-slate-600">
+                          Showing top 10 matches. Refine your search with full name, 10-digit mobile number, or email to narrow down results.
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Year Became ALS Instructor */}
+            <div className="order-3 sm:order-2 sm:col-start-2 sm:row-start-1">
               <label
-                htmlFor="alsInstructorId"
-                className="block text-sm font-semibold text-slate-800"
+                htmlFor="yearBecameAlsInstructor"
+                className="block text-sm font-semibold text-slate-800 mb-1.5"
               >
-                ALS Instructor Identification / Registration Number{" "}
+                Year of Becoming an IAP ALS Instructor{" "}
                 <span className="text-red-600">*</span>
               </label>
-              <button
-                type="button"
-                onClick={openInstructorLookup}
-                aria-expanded={lookupOpen}
-                className="text-xs font-semibold text-[#0f2942] hover:text-teal-800 underline underline-offset-2 cursor-pointer"
-              >
-                Find my Instructor ID
-              </button>
+              <input
+                id="yearBecameAlsInstructor"
+                name="yearBecameAlsInstructor"
+                type="number"
+                min={1980}
+                max={new Date().getFullYear()}
+                value={form.yearBecameAlsInstructor}
+                onChange={(e) =>
+                  updateField("yearBecameAlsInstructor", e.target.value)
+                }
+                placeholder="e.g., 2019"
+                className={inputClasses(Boolean(fieldErrors.yearBecameAlsInstructor))}
+              />
+              <FieldError message={fieldErrors.yearBecameAlsInstructor} />
             </div>
-            <input
-              id="alsInstructorId"
-              name="alsInstructorId"
-              type="text"
-              value={form.alsInstructorId}
-              onChange={(e) => {
-                updateField("alsInstructorId", e.target.value);
-                setProfilePopulateNotice(null);
-              }}
-              placeholder="Enter ALS Instructor ID"
-              className={inputClasses(Boolean(fieldErrors.alsInstructorId))}
-            />
-            <FieldError message={fieldErrors.alsInstructorId} />
 
-            {profilePopulateNotice && (
-              <p className="mt-1.5 rounded-md border border-teal-200 bg-teal-50 px-2.5 py-1.5 text-xs font-medium text-teal-900">
-                {profilePopulateNotice}
-              </p>
-            )}
-
-            <div className="mt-1.5">
+            {/* Prominent Action Panel for Instructor Profile / Temporary ID */}
+            <div
+              data-testid="instructor-id-action-panel"
+              className="order-2 sm:order-3 sm:col-start-2 sm:row-start-2 rounded-xl border border-teal-200 bg-teal-50/60 p-4 space-y-2.5 shadow-2xs"
+            >
+              <div className="space-y-1">
+                <h3 className="text-sm font-bold text-[#0f2942]">
+                  Unable to find your Instructor ID?
+                </h3>
+                <p className="text-xs text-slate-700 leading-relaxed">
+                  Update your instructor profile and obtain a temporary ID, if eligible.
+                </p>
+              </div>
               <button
                 type="button"
                 onClick={handleGoToInstructorProfileUpdate}
-                className="text-xs font-semibold text-teal-800 hover:text-[#0f2942] underline underline-offset-2 text-left cursor-pointer"
+                className="w-full sm:w-auto inline-flex items-center justify-center rounded-lg bg-teal-700 hover:bg-teal-800 px-4 py-2.5 text-xs sm:text-sm font-bold text-white shadow-xs transition cursor-pointer"
               >
-                Unable to find your Instructor ID? Update your Instructor Profile
+                Update Profile / Get Temporary ID
               </button>
             </div>
-
-            {lookupOpen && (
-              <div
-                role="region"
-                aria-label="Find my ALS Instructor ID"
-                className="mt-2.5 rounded-lg border border-sky-200 bg-sky-50/70 p-3.5 space-y-3"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="space-y-0.5">
-                    <label
-                      htmlFor="lookupInstructorQuery"
-                      className="block text-xs font-bold text-[#0f2942]"
-                    >
-                      Search Eligible ALS Instructor Records
-                    </label>
-                    <p className="text-[11px] text-slate-600">
-                      Search confirmed ALS instructors by full or partial name, complete 10-digit mobile number, or registered email.
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setLookupOpen(false)}
-                    className="text-xs font-medium text-slate-500 hover:text-slate-800 cursor-pointer shrink-0"
-                  >
-                    Close
-                  </button>
-                </div>
-
-                <div className="flex flex-col sm:flex-row gap-2">
-                  <input
-                    id="lookupInstructorQuery"
-                    type="text"
-                    value={lookupQuery}
-                    onChange={(e) => {
-                      setLookupQuery(e.target.value);
-                      setLookupError(null);
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") {
-                        e.preventDefault();
-                        handleInstructorLookup();
-                      }
-                    }}
-                    placeholder="Search by Name, Mobile Number or Email"
-                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-700/20 focus:border-teal-700"
-                  />
-                  <button
-                    type="button"
-                    onClick={handleInstructorLookup}
-                    disabled={lookupLoading}
-                    className="rounded-lg bg-[#0f2942] hover:bg-teal-800 disabled:bg-slate-400 px-3.5 py-2 text-xs font-bold text-white transition whitespace-nowrap shrink-0 cursor-pointer"
-                  >
-                    {lookupLoading ? "Searching..." : "Search"}
-                  </button>
-                </div>
-
-                {lookupError && (
-                  <p className="text-xs text-red-700 font-medium">{lookupError}</p>
-                )}
-
-                {lookupNotFoundMsg && (
-                  <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-950 leading-relaxed">
-                    {lookupNotFoundMsg}
-                  </p>
-                )}
-
-                {lookupMatches.length > 0 && (
-                  <div className="space-y-2">
-                    <p className="text-[11px] font-semibold text-slate-700">
-                      {lookupMatches.length > 1
-                        ? `Found ${lookupTotalMatches} matching records. Please select your record below:`
-                        : "Matching confirmed ALS instructor record:"}
-                    </p>
-
-                    <div className="space-y-2 max-h-72 overflow-y-auto pr-0.5">
-                      {lookupMatches.map((match) => (
-                        <div
-                          key={match.instructorId}
-                          className="rounded-md border border-teal-300 bg-white px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
-                        >
-                          <div className="text-xs text-slate-800 space-y-0.5">
-                            <p className="font-bold text-[#0f2942] text-sm">
-                              {match.instructorName}
-                            </p>
-                            <p>
-                              <span className="font-semibold text-slate-600">
-                                Instructor ID:{" "}
-                              </span>
-                              <span className="font-mono font-bold text-[#0f2942]">
-                                {match.instructorId}
-                              </span>
-                            </p>
-                            <p className="text-[11px] text-slate-600">
-                              <span>
-                                <strong className="text-slate-700">State:</strong>{" "}
-                                {match.state || "—"}
-                              </span>
-                              <span className="mx-2 text-slate-300">|</span>
-                              <span>
-                                <strong className="text-slate-700">Zone:</strong>{" "}
-                                {match.zone || "—"}
-                              </span>
-                            </p>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => handleSelectLookedUpInstructor(match)}
-                            className="rounded-lg bg-teal-700 hover:bg-teal-800 px-3.5 py-1.5 text-xs font-bold text-white transition whitespace-nowrap shrink-0 self-start sm:self-center cursor-pointer"
-                          >
-                            Select Instructor
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-
-                    {lookupHasMore && (
-                      <p className="text-[11px] text-slate-600">
-                        Showing top 10 matches. Refine your search with full name, 10-digit mobile number, or email to narrow down results.
-                      </p>
-                    )}
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-
-          {/* Year Became ALS Instructor */}
-          <div>
-            <label
-              htmlFor="yearBecameAlsInstructor"
-              className="block text-sm font-semibold text-slate-800 mb-1.5"
-            >
-              Year of Becoming an IAP ALS Instructor{" "}
-              <span className="text-red-600">*</span>
-            </label>
-            <input
-              id="yearBecameAlsInstructor"
-              name="yearBecameAlsInstructor"
-              type="number"
-              min={1980}
-              max={new Date().getFullYear()}
-              value={form.yearBecameAlsInstructor}
-              onChange={(e) =>
-                updateField("yearBecameAlsInstructor", e.target.value)
-              }
-              placeholder="e.g., 2019"
-              className={inputClasses(Boolean(fieldErrors.yearBecameAlsInstructor))}
-            />
-            <FieldError message={fieldErrors.yearBecameAlsInstructor} />
           </div>
         </div>
       </section>
