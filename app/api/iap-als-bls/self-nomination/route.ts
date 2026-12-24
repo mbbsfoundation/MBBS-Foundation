@@ -4,6 +4,7 @@ import {
   isNominationsPortalOpen,
   NO_STORE_RESPONSE_HEADERS,
 } from "@/lib/iap-als-bls/portalConfig";
+import { verifyInstructorSessionCookie } from "@/lib/iap-als-bls/instructorAuth";
 import { validateNominationPayload } from "@/lib/iap-als-bls/nominationValidation";
 import {
   submitSelfNomination,
@@ -11,8 +12,10 @@ import {
   getTrustedClientIp,
   hashNominationClientIp,
   DuplicateNominationError,
+  InvalidTemporaryInstructorIdError,
   RateLimitExceededError,
   RateLimitConfigError,
+  verifyAndResolveRegistryLinkageForNomination,
 } from "@/lib/iap-als-bls/nominationService";
 
 export const dynamic = "force-dynamic";
@@ -233,10 +236,50 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  // 7b. Server-side verification of temporary ALS ID (TMP-ALS-XXXXXX), verified email auth binding, & registry linkage
+  let registryLinkage: Awaited<
+    ReturnType<typeof verifyAndResolveRegistryLinkageForNomination>
+  > = null;
+  try {
+    const needsVerifiedSession = validation.sanitizedData.alsInstructorId
+      .trim()
+      .toUpperCase()
+      .startsWith("TMP-ALS-");
+    const verifiedInstructorSession = needsVerifiedSession
+      ? await verifyInstructorSessionCookie()
+      : null;
+
+    registryLinkage = await verifyAndResolveRegistryLinkageForNomination({
+      rawAlsInstructorId: validation.sanitizedData.alsInstructorId,
+      nominationNormalizedEmail: validation.sanitizedData.normalizedEmail,
+      verifiedInstructorSession: verifiedInstructorSession
+        ? {
+            registryKey: verifiedInstructorSession.registryKey,
+            normalizedEmail: verifiedInstructorSession.normalizedEmail,
+          }
+        : null,
+    });
+  } catch (idErr: unknown) {
+    if (idErr instanceof InvalidTemporaryInstructorIdError) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "VALIDATION_FAILED",
+          message: idErr.message,
+          fieldErrors: { alsInstructorId: idErr.message },
+          errors: [idErr.message],
+        },
+        { status: idErr.httpStatus || 400, headers: NO_STORE_RESPONSE_HEADERS }
+      );
+    }
+    throw idErr;
+  }
+
   // 8. Atomic database persistence + non-blocking acknowledgement email
   try {
     const result = await submitSelfNomination(validation.sanitizedData, {
       ipHash,
+      registryLinkage,
     });
 
     return NextResponse.json(

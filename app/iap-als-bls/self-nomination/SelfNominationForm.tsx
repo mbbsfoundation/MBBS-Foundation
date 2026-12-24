@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   NOMINATION_CYCLE_CONFIG,
   WORD_LIMITS,
@@ -136,6 +136,8 @@ function inputClasses(hasError: boolean): string {
   }`;
 }
 
+const NOMINATION_DRAFT_STORAGE_KEY = "iap_nomination_return_draft_v1";
+
 interface SubmissionReceipt {
   referenceNumber: string;
   nominationCycle: string;
@@ -182,6 +184,92 @@ export default function SelfNominationForm({
   >([]);
   const [lookupTotalMatches, setLookupTotalMatches] = useState<number>(0);
   const [lookupHasMore, setLookupHasMore] = useState<boolean>(false);
+  const [profilePopulateNotice, setProfilePopulateNotice] = useState<string | null>(
+    null
+  );
+
+  // Restore nomination draft if returning from Instructor Profile Confirmation without PII in URLs
+  useEffect(() => {
+    try {
+      const savedRaw = window.sessionStorage.getItem(NOMINATION_DRAFT_STORAGE_KEY);
+      if (savedRaw) {
+        const parsed = JSON.parse(savedRaw) as {
+          form?: Partial<NominationFormPayload>;
+          showOptionalScientificForExecOnly?: boolean;
+        };
+        if (parsed?.form && typeof parsed.form === "object") {
+          setForm((prev) => ({ ...prev, ...parsed.form }));
+        }
+        if (typeof parsed?.showOptionalScientificForExecOnly === "boolean") {
+          setShowOptionalScientificForExecOnly(
+            parsed.showOptionalScientificForExecOnly
+          );
+        }
+      }
+    } catch {
+      // Ignore unavailable/corrupted session storage
+    }
+
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("profileReturn") === "1") {
+      window.history.replaceState({}, "", "/iap-als-bls/self-nomination");
+      fetch("/api/iap-als-bls/instructor-profile/me")
+        .then(async (res) => {
+          if (!res.ok) return null;
+          return res.json().catch(() => null);
+        })
+        .then((d) => {
+          if (d?.success && d?.profile) {
+            const p = d.profile as {
+              category?: string;
+              instructorId?: string | null;
+              temporaryInstructorId?: string | null;
+              idYear?: number | null;
+              email?: string | null;
+            };
+            if (p.category === "ALS") {
+              const returnedId = p.instructorId || p.temporaryInstructorId || "";
+              if (returnedId) {
+                setForm((prev) => ({
+                  ...prev,
+                  alsInstructorId: returnedId,
+                  ...(!p.instructorId && p.email
+                    ? { email: p.email }
+                    : !prev.email.trim() && p.email
+                    ? { email: p.email }
+                    : {}),
+                  ...(p.idYear && p.idYear > 0
+                    ? { yearBecameAlsInstructor: String(p.idYear) }
+                    : {}),
+                }));
+                setProfilePopulateNotice(
+                  p.instructorId
+                    ? `Populated verified ALS Instructor ID (${returnedId}) from your Instructor Profile.`
+                    : `Populated temporary ALS Instructor ID (${returnedId} — pending administrative verification) issued to your verified email (${p.email || ""}). Please ensure your Email Address in Section A matches your verified email.`
+                );
+              }
+            }
+          }
+        })
+        .catch(() => {});
+    }
+  }, []);
+
+  const handleGoToInstructorProfileUpdate = () => {
+    try {
+      window.sessionStorage.setItem(
+        NOMINATION_DRAFT_STORAGE_KEY,
+        JSON.stringify({
+          form,
+          showOptionalScientificForExecOnly,
+        })
+      );
+      window.sessionStorage.setItem("iap_profile_return_source", "nomination");
+    } catch {
+      // Proceed even if sessionStorage is unavailable
+    }
+    window.location.href = "/iap-als-bls/instructor-profile?source=nomination";
+  };
 
   const openInstructorLookup = () => {
     setLookupOpen((prev) => {
@@ -614,6 +702,12 @@ export default function SelfNominationForm({
       }
 
       setReceipt(data.receipt);
+      try {
+        window.sessionStorage.removeItem(NOMINATION_DRAFT_STORAGE_KEY);
+        window.sessionStorage.removeItem("iap_profile_return_source");
+      } catch {
+        // ignore storage errors
+      }
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch {
       setSubmitError(
@@ -1443,11 +1537,30 @@ export default function SelfNominationForm({
               name="alsInstructorId"
               type="text"
               value={form.alsInstructorId}
-              onChange={(e) => updateField("alsInstructorId", e.target.value)}
+              onChange={(e) => {
+                updateField("alsInstructorId", e.target.value);
+                setProfilePopulateNotice(null);
+              }}
               placeholder="Enter ALS Instructor ID"
               className={inputClasses(Boolean(fieldErrors.alsInstructorId))}
             />
             <FieldError message={fieldErrors.alsInstructorId} />
+
+            {profilePopulateNotice && (
+              <p className="mt-1.5 rounded-md border border-teal-200 bg-teal-50 px-2.5 py-1.5 text-xs font-medium text-teal-900">
+                {profilePopulateNotice}
+              </p>
+            )}
+
+            <div className="mt-1.5">
+              <button
+                type="button"
+                onClick={handleGoToInstructorProfileUpdate}
+                className="text-xs font-semibold text-teal-800 hover:text-[#0f2942] underline underline-offset-2 text-left cursor-pointer"
+              >
+                Unable to find your Instructor ID? Update your Instructor Profile
+              </button>
+            </div>
 
             {lookupOpen && (
               <div

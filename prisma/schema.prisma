@@ -1161,10 +1161,16 @@ model IAPAlsBlsNomination {
   acknowledgementEmailError       String?
   ipHash                          String?
 
+  // Registry & Temporary ID Linkage (additive, preserves history on permanent allocation)
+  temporaryAlsInstructorId        String?
+  instructorRegistryId            String?
+  instructorRegistryKey           String?
+
   createdAt                       DateTime                        @default(now())
   updatedAt                       DateTime                        @updatedAt
 
   // Structured Child Relations
+  instructorRegistry              IAPAlsBlsInstructorRegistry?    @relation(fields: [instructorRegistryId], references: [id], onDelete: SetNull)
   positionPreferences             IAPAlsBlsPositionPreference[]
   leadershipHistory               IAPAlsBlsLeadershipHistory[]
   courseContribution              IAPAlsBlsCourseContribution?
@@ -1178,6 +1184,8 @@ model IAPAlsBlsNomination {
   @@index([zone])
   @@index([verificationStatus])
   @@index([submittedAt])
+  @@index([instructorRegistryId])
+  @@index([temporaryAlsInstructorId])
 }
 
 model IAPAlsBlsPositionPreference {
@@ -1347,8 +1355,14 @@ model IAPAlsBlsInstructorRegistry {
   updatedAt                    DateTime  @updatedAt
 
   auditLogs                    IAPAlsBlsRegistryAuditLog[]
+  // Qualification History & Temporary ID Pathway (full ALS instructors without permanent ID)
+  temporaryInstructorId        String?   @unique
+  alsQualificationHistory      Json?
+  alsQualificationSubmittedAt  DateTime?
+
   changeRequests               IAPAlsBlsInstructorChangeRequest[]
   courseLogs                   IAPAlsBlsInstructorCourseLog[]
+  linkedNominations            IAPAlsBlsNomination[]
 
   @@index([normalizedEmail, category, idLocked, nominationLookupEligible])
   @@index([category, idLocked])

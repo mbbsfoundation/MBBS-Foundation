@@ -26,9 +26,28 @@ interface CourseLogDTO {
   createdAt: string;
 }
 
+interface AlsQualificationCourseDTO {
+  courseDateOrYear: string;
+  venueAndCity: string;
+  courseDirectorName: string;
+  courseId: string | null;
+}
+
+interface AlsQualificationHistoryDTO {
+  yearBecameFullAls: number;
+  alsInstructorCourse: AlsQualificationCourseDTO;
+  firstMonitoringCourse: AlsQualificationCourseDTO;
+  secondMonitoringCourse: AlsQualificationCourseDTO;
+  submittedAt?: string;
+}
+
 interface InstructorProfileDTO {
   registryKey: string;
   instructorId: string | null;
+  temporaryInstructorId?: string | null;
+  eligibleForQualificationHistory?: boolean;
+  alsQualificationHistory?: AlsQualificationHistoryDTO | null;
+  alsQualificationSubmittedAt?: string | null;
   idStatus: string;
   idLocked: boolean;
   category: string;
@@ -103,6 +122,37 @@ export default function InstructorProfileConfirmationPage() {
   const [courseErr, setCourseErr] = useState<string | null>(null);
   const [courseMsg, setCourseMsg] = useState<string | null>(null);
 
+  // Return-to-nomination flow flag (non-PII, session-scoped)
+  const [returnToNomination, setReturnToNomination] = useState(false);
+
+  // Conditional ALS Instructor Qualification History state (only full ALS without verified permanent ID)
+  const [qualCourseADate, setQualCourseADate] = useState("");
+  const [qualCourseAVenue, setQualCourseAVenue] = useState("");
+  const [qualCourseADirector, setQualCourseADirector] = useState("");
+  const [qualCourseAId, setQualCourseAId] = useState("");
+  const [qualCourseBDate, setQualCourseBDate] = useState("");
+  const [qualCourseBVenue, setQualCourseBVenue] = useState("");
+  const [qualCourseBDirector, setQualCourseBDirector] = useState("");
+  const [qualCourseBId, setQualCourseBId] = useState("");
+  const [qualCourseCDate, setQualCourseCDate] = useState("");
+  const [qualCourseCVenue, setQualCourseCVenue] = useState("");
+  const [qualCourseCDirector, setQualCourseCDirector] = useState("");
+  const [qualCourseCId, setQualCourseCId] = useState("");
+  const [qualBusy, setQualBusy] = useState(false);
+  const [qualErr, setQualErr] = useState<string | null>(null);
+  const [qualMsg, setQualMsg] = useState<string | null>(null);
+
+  const derivedAlsQualYear = (() => {
+    const matches = Array.from(
+      qualCourseCDate.matchAll(/(?<!\d)(19\d{2}|20\d{2})(?!\d)/g)
+    ).map((m) => Number(m[1]));
+    const unique = Array.from(new Set(matches));
+    if (unique.length !== 1) return null;
+    const yr = unique[0];
+    const currentYear = new Date().getFullYear();
+    return yr >= 1980 && yr <= currentYear ? yr : null;
+  })();
+
   const loadProfile = useCallback(async () => {
     setAuthLoading(true);
     try {
@@ -125,6 +175,27 @@ export default function InstructorProfileConfirmationPage() {
         setStateVal(p.state || "");
         if (p.category === "BLS" && p.idYear) setBlsYear(String(p.idYear));
         if (p.category === "IM" && p.idYear) setAlsCourseYear(String(p.idYear));
+        if (p.alsQualificationHistory) {
+          const h = p.alsQualificationHistory;
+          if (h.alsInstructorCourse) {
+            setQualCourseADate(h.alsInstructorCourse.courseDateOrYear || "");
+            setQualCourseAVenue(h.alsInstructorCourse.venueAndCity || "");
+            setQualCourseADirector(h.alsInstructorCourse.courseDirectorName || "");
+            setQualCourseAId(h.alsInstructorCourse.courseId || "");
+          }
+          if (h.firstMonitoringCourse) {
+            setQualCourseBDate(h.firstMonitoringCourse.courseDateOrYear || "");
+            setQualCourseBVenue(h.firstMonitoringCourse.venueAndCity || "");
+            setQualCourseBDirector(h.firstMonitoringCourse.courseDirectorName || "");
+            setQualCourseBId(h.firstMonitoringCourse.courseId || "");
+          }
+          if (h.secondMonitoringCourse) {
+            setQualCourseCDate(h.secondMonitoringCourse.courseDateOrYear || "");
+            setQualCourseCVenue(h.secondMonitoringCourse.venueAndCity || "");
+            setQualCourseCDirector(h.secondMonitoringCourse.courseDirectorName || "");
+            setQualCourseCId(h.secondMonitoringCourse.courseId || "");
+          }
+        }
       }
     } finally {
       setAuthLoading(false);
@@ -133,9 +204,28 @@ export default function InstructorProfileConfirmationPage() {
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
+    const sourceParam = params.get("source");
+    const returnToParam = params.get("returnTo");
     const token = params.get("token");
-    if (token) {
+
+    try {
+      if (sourceParam === "nomination" || returnToParam === "nomination") {
+        window.sessionStorage.setItem("iap_profile_return_source", "nomination");
+        setReturnToNomination(true);
+      } else if (window.sessionStorage.getItem("iap_profile_return_source") === "nomination") {
+        setReturnToNomination(true);
+      }
+    } catch {
+      if (sourceParam === "nomination" || returnToParam === "nomination") {
+        setReturnToNomination(true);
+      }
+    }
+
+    if (token || sourceParam || returnToParam) {
       window.history.replaceState({}, "", "/iap-als-bls/instructor-profile");
+    }
+
+    if (token) {
       fetch("/api/iap-als-bls/instructor-profile/auth/verify", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -163,7 +253,10 @@ export default function InstructorProfileConfirmationPage() {
       const res = await fetch("/api/iap-als-bls/instructor-profile/auth/send-link", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: loginEmail.trim() }),
+        body: JSON.stringify({
+          email: loginEmail.trim(),
+          returnTo: returnToNomination ? "nomination" : undefined,
+        }),
       });
       const d = await res.json().catch(() => null);
       if (!res.ok || !d?.success) {
@@ -312,6 +405,62 @@ export default function InstructorProfileConfirmationPage() {
     }
   };
 
+  const handleSubmitQualificationHistory = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setQualBusy(true);
+    setQualErr(null);
+    setQualMsg(null);
+    if (!derivedAlsQualYear) {
+      setQualErr(
+        `Please include a valid 4-digit year (1980–${new Date().getFullYear()}) in C. Second Monitoring Course (Course date or year) so your full ALS qualification year can be derived automatically.`
+      );
+      setQualBusy(false);
+      return;
+    }
+    try {
+      const res = await fetch("/api/iap-als-bls/instructor-profile/qualification", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          alsInstructorCourse: {
+            courseDateOrYear: qualCourseADate,
+            venueAndCity: qualCourseAVenue,
+            courseDirectorName: qualCourseADirector,
+            courseId: qualCourseAId || null,
+          },
+          firstMonitoringCourse: {
+            courseDateOrYear: qualCourseBDate,
+            venueAndCity: qualCourseBVenue,
+            courseDirectorName: qualCourseBDirector,
+            courseId: qualCourseBId || null,
+          },
+          secondMonitoringCourse: {
+            courseDateOrYear: qualCourseCDate,
+            venueAndCity: qualCourseCVenue,
+            courseDirectorName: qualCourseCDirector,
+            courseId: qualCourseCId || null,
+          },
+        }),
+      });
+      const d = await res.json().catch(() => null);
+      if (!res.ok || !d?.success) {
+        setQualErr(
+          d?.message ||
+            "Unable to save ALS Instructor Qualification History. Please check all required fields."
+        );
+      } else {
+        setQualMsg(
+          `Temporary ALS Instructor ID generated: ${d.temporaryInstructorId}. Status: Pending administrative verification.`
+        );
+        await loadProfile();
+      }
+    } catch {
+      setQualErr("Network error saving qualification history.");
+    } finally {
+      setQualBusy(false);
+    }
+  };
+
   const handleLogout = async () => {
     await fetch("/api/iap-als-bls/instructor-profile/auth/logout", {
       method: "POST",
@@ -451,10 +600,23 @@ export default function InstructorProfileConfirmationPage() {
 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs bg-slate-50 rounded-xl p-3.5 border border-slate-200">
                 <div>
-                  <span className="text-slate-500 block">Instructor ID (Locked)</span>
-                  <span className="font-mono font-bold text-[#0f2942]">
-                    {profile.instructorId || "Pending Allocation"}
+                  <span className="text-slate-500 block">
+                    {profile.instructorId
+                      ? "Instructor ID (Locked)"
+                      : profile.temporaryInstructorId
+                      ? "Temporary Instructor ID"
+                      : "Instructor ID"}
                   </span>
+                  <span className="font-mono font-bold text-[#0f2942]">
+                    {profile.instructorId ||
+                      profile.temporaryInstructorId ||
+                      "Pending Allocation"}
+                  </span>
+                  {!profile.instructorId && profile.temporaryInstructorId && (
+                    <span className="block text-[10px] font-semibold text-amber-800 mt-0.5">
+                      Pending administrative verification
+                    </span>
+                  )}
                 </div>
                 <div>
                   <span className="text-slate-500 block">Credential Category</span>
@@ -760,6 +922,311 @@ export default function InstructorProfileConfirmationPage() {
                 </button>
               </div>
             </form>
+
+            {profile.eligibleForQualificationHistory && (
+              <section
+                id="als-qualification-history"
+                className="rounded-2xl border border-teal-200 bg-white p-5 sm:p-6 shadow-2xs space-y-4"
+              >
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <span className="inline-block text-[11px] font-bold uppercase tracking-wider text-teal-900 bg-teal-50 border border-teal-200 rounded px-2 py-0.5 mb-1">
+                      Temporary ALS Instructor ID Pathway
+                    </span>
+                    <h3 className="text-base font-bold text-[#0f2942]">
+                      ALS Instructor Qualification History
+                    </h3>
+                    <p className="text-xs text-slate-600 mt-0.5">
+                      Complete your qualification course and both monitoring courses below to obtain a unique temporary ALS Instructor ID (<span className="font-mono font-semibold">TMP-ALS-XXXXXX</span>) pending administrative verification. This section is separate from your preceding two-year ALS course activity log.
+                    </p>
+                  </div>
+                  {profile.temporaryInstructorId && (
+                    <div className="rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs">
+                      <div className="text-[10px] font-bold uppercase text-amber-900">
+                        Temporary ID Assigned
+                      </div>
+                      <div className="font-mono text-sm font-black text-[#0f2942]">
+                        {profile.temporaryInstructorId}
+                      </div>
+                      <div className="text-[10px] text-amber-900">
+                        Pending administrative verification
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {qualErr && (
+                  <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-900 font-semibold">
+                    {qualErr}
+                  </div>
+                )}
+                {qualMsg && (
+                  <div className="rounded-xl border border-emerald-300 bg-emerald-50 p-3 text-xs text-emerald-950 font-semibold">
+                    {qualMsg}
+                  </div>
+                )}
+
+                <form
+                  onSubmit={handleSubmitQualificationHistory}
+                  className="space-y-4 text-xs"
+                >
+                  <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-3">
+                    <div className="font-bold text-[#0f2942]">
+                      A. ALS Instructor Course
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                      <div>
+                        <label className="block font-semibold text-slate-700 mb-1">
+                          Course date or year <span className="text-red-600">*</span>
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          value={qualCourseADate}
+                          onChange={(e) => setQualCourseADate(e.target.value)}
+                          placeholder="YYYY-MM-DD or YYYY"
+                          className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-semibold text-slate-700 mb-1">
+                          Course venue and city <span className="text-red-600">*</span>
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          value={qualCourseAVenue}
+                          onChange={(e) => setQualCourseAVenue(e.target.value)}
+                          placeholder="Institution / City"
+                          className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-semibold text-slate-700 mb-1">
+                          Name of Course Director <span className="text-red-600">*</span>
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          value={qualCourseADirector}
+                          onChange={(e) => setQualCourseADirector(e.target.value)}
+                          placeholder="Dr. Full Name"
+                          className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-semibold text-slate-700 mb-1">
+                          Course ID (Optional)
+                        </label>
+                        <input
+                          type="text"
+                          value={qualCourseAId}
+                          onChange={(e) => setQualCourseAId(e.target.value)}
+                          placeholder="If available"
+                          className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-3">
+                    <div className="font-bold text-[#0f2942]">
+                      B. First Monitoring Course
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                      <div>
+                        <label className="block font-semibold text-slate-700 mb-1">
+                          Course date or year <span className="text-red-600">*</span>
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          value={qualCourseBDate}
+                          onChange={(e) => setQualCourseBDate(e.target.value)}
+                          placeholder="YYYY-MM-DD or YYYY"
+                          className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-semibold text-slate-700 mb-1">
+                          Course venue and city <span className="text-red-600">*</span>
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          value={qualCourseBVenue}
+                          onChange={(e) => setQualCourseBVenue(e.target.value)}
+                          placeholder="Institution / City"
+                          className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-semibold text-slate-700 mb-1">
+                          Name of Course Director <span className="text-red-600">*</span>
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          value={qualCourseBDirector}
+                          onChange={(e) => setQualCourseBDirector(e.target.value)}
+                          placeholder="Dr. Full Name"
+                          className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-semibold text-slate-700 mb-1">
+                          Course ID (Optional)
+                        </label>
+                        <input
+                          type="text"
+                          value={qualCourseBId}
+                          onChange={(e) => setQualCourseBId(e.target.value)}
+                          placeholder="If available"
+                          className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-3">
+                    <div className="font-bold text-[#0f2942]">
+                      C. Second Monitoring Course
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                      <div>
+                        <label className="block font-semibold text-slate-700 mb-1">
+                          Course date or year <span className="text-red-600">*</span>
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          value={qualCourseCDate}
+                          onChange={(e) => setQualCourseCDate(e.target.value)}
+                          placeholder="YYYY-MM-DD or YYYY"
+                          className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-semibold text-slate-700 mb-1">
+                          Course venue and city <span className="text-red-600">*</span>
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          value={qualCourseCVenue}
+                          onChange={(e) => setQualCourseCVenue(e.target.value)}
+                          placeholder="Institution / City"
+                          className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-semibold text-slate-700 mb-1">
+                          Name of Course Director <span className="text-red-600">*</span>
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          value={qualCourseCDirector}
+                          onChange={(e) => setQualCourseCDirector(e.target.value)}
+                          placeholder="Dr. Full Name"
+                          className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-semibold text-slate-700 mb-1">
+                          Course ID (Optional)
+                        </label>
+                        <input
+                          type="text"
+                          value={qualCourseCId}
+                          onChange={(e) => setQualCourseCId(e.target.value)}
+                          placeholder="If available"
+                          className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div
+                    data-testid="derived-als-qualification-year"
+                    className="rounded-xl border border-teal-200 bg-teal-50/70 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs"
+                  >
+                    <div>
+                      <span className="font-bold text-[#0f2942] block">
+                        Year of Qualification as a Full ALS Instructor (Derived Automatically)
+                      </span>
+                      <span className="text-slate-600">
+                        Automatically derived from the year of your Second Monitoring Course.
+                      </span>
+                    </div>
+                    <span className="font-mono text-sm font-black text-[#0f2942] bg-white border border-teal-200 rounded-lg px-3 py-1">
+                      {derivedAlsQualYear ?? "Enter Second Monitoring Course Year (YYYY)"}
+                    </span>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                    <button
+                      type="submit"
+                      disabled={qualBusy}
+                      className="rounded-xl bg-[#0f2942] hover:bg-teal-800 px-5 py-2.5 text-xs sm:text-sm font-bold text-white cursor-pointer"
+                    >
+                      {qualBusy
+                        ? "Saving Qualification History..."
+                        : profile.temporaryInstructorId
+                        ? "Update Qualification History"
+                        : "Save History & Generate Temporary ALS ID"}
+                    </button>
+
+                    {(profile.temporaryInstructorId || profile.instructorId) &&
+                      returnToNomination && (
+                        <Link
+                          href="/iap-als-bls/self-nomination?profileReturn=1"
+                          onClick={() => {
+                            try {
+                              window.sessionStorage.removeItem(
+                                "iap_profile_return_source"
+                              );
+                            } catch {
+                              // ignore storage errors
+                            }
+                          }}
+                          className="rounded-xl bg-teal-700 hover:bg-teal-800 px-5 py-2.5 text-xs sm:text-sm font-bold text-white"
+                        >
+                          Return to Self-Nomination Form with ID &rarr;
+                        </Link>
+                      )}
+                  </div>
+                </form>
+              </section>
+            )}
+
+            {!profile.eligibleForQualificationHistory &&
+              returnToNomination &&
+              profile.instructorId &&
+              profile.category === "ALS" && (
+                <div className="rounded-2xl border border-teal-200 bg-teal-50 px-5 py-4 flex flex-wrap items-center justify-between gap-3 text-xs">
+                  <div className="text-teal-950">
+                    <strong className="block text-sm">
+                      Verified Permanent ALS Instructor ID Available:{" "}
+                      <span className="font-mono">{profile.instructorId}</span>
+                    </strong>
+                    Return directly to the Self-Nomination Form to populate your verified ID.
+                  </div>
+                  <Link
+                    href="/iap-als-bls/self-nomination?profileReturn=1"
+                    onClick={() => {
+                      try {
+                        window.sessionStorage.removeItem("iap_profile_return_source");
+                      } catch {
+                        // ignore storage errors
+                      }
+                    }}
+                    className="rounded-xl bg-teal-700 hover:bg-teal-800 px-4 py-2 text-xs font-bold text-white"
+                  >
+                    Return to Self-Nomination Form &rarr;
+                  </Link>
+                </div>
+              )}
 
             {/* Repeatable ALS Course Participation Section (Preceding 2 Years) */}
             {profile.category === "ALS" && (

@@ -23,9 +23,13 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const body = (await request.json().catch(() => ({}))) as { email?: unknown };
+    const body = (await request.json().catch(() => ({}))) as {
+      email?: unknown;
+      returnTo?: unknown;
+    };
     const rawEmail = typeof body.email === "string" ? body.email.trim() : "";
     const normalizedEmail = rawEmail.toLowerCase();
+    const safeReturnTo = body.returnTo === "nomination" ? "nomination" : null;
 
     if (
       !normalizedEmail ||
@@ -70,7 +74,7 @@ export async function POST(request: NextRequest) {
       const baseUrl = getCanonicalAppBaseUrl();
       const loginUrl = `${baseUrl}/iap-als-bls/instructor-profile?token=${encodeURIComponent(
         result.rawToken
-      )}`;
+      )}${safeReturnTo ? `&returnTo=${safeReturnTo}` : ""}`;
 
       await sendInstructorVerificationMagicLink({
         toEmail: rawEmail,

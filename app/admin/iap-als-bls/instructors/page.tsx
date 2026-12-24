@@ -689,6 +689,11 @@ export default function IapInstructorRegistryAdminPage() {
                         <div className="font-mono font-bold text-[#0f2942]">
                           {r.instructorId || "—"}
                         </div>
+                        {!r.instructorId && r.temporaryInstructorId && (
+                          <div className="font-mono text-[10px] font-semibold text-amber-800">
+                            {r.temporaryInstructorId}
+                          </div>
+                        )}
                         <span
                           className={`inline-block rounded px-1.5 py-0.2 text-[10px] font-bold ${
                             r.idLocked

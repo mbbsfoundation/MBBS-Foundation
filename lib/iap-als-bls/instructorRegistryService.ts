@@ -588,6 +588,11 @@ export async function getAdminInstructorRegistryDashboard(
       reviewReason: row.reviewReason,
       approvalBasis: row.approvalBasis,
       idFinalizedOn: row.idFinalizedOn,
+      temporaryInstructorId: row.temporaryInstructorId,
+      hasQualificationHistory: Boolean(row.alsQualificationHistory),
+      alsQualificationSubmittedAt: row.alsQualificationSubmittedAt
+        ? row.alsQualificationSubmittedAt.toISOString()
+        : null,
       legacyId: row.legacyId,
       historicalAliases: extractHistoricalIds(row.historicalAliases),
       activityStatus: row.activityStatus,
@@ -643,6 +648,7 @@ export async function getAdminInstructorRegistryDashboard(
         JSON.stringify(item.alternateEmails || []),
         item.mobile,
         item.instructorId,
+        item.temporaryInstructorId,
         item.registryKey,
         item.institution,
         item.state,
@@ -811,6 +817,16 @@ export async function finalizeRegistryRecordInTx(
     allocatedNew = true;
   }
 
+  if (row.temporaryInstructorId) {
+    aliases = appendHistoricalAlias(aliases, {
+      instructorId: row.temporaryInstructorId,
+      category: "ALS",
+      status: "Temporary ID — Pending Admin Verification",
+      retiredAt: new Date().toISOString(),
+      reason: `Temporary ID superseded on permanent ID allocation (${finalId})`,
+    });
+  }
+
   const nextStatus =
     targetCategory === "IM" ? "Finalized tracking" : "Finalized credential";
   const nextTitle = CREDENTIAL_TITLE_BY_CATEGORY[targetCategory];
@@ -853,7 +869,7 @@ export async function finalizeRegistryRecordInTx(
       newStatus: nextStatus,
       previousCategory: row.category,
       newCategory: targetCategory,
-      previousInstructorId: row.instructorId,
+      previousInstructorId: row.instructorId || row.temporaryInstructorId,
       allocatedInstructorId: finalId,
       allocatedZone: targetZone,
       allocatedYear: targetYear,
@@ -865,6 +881,31 @@ export async function finalizeRegistryRecordInTx(
       adminPrincipal: params.adminPrincipal,
     },
   });
+
+  // Retain association on any prior nominations submitted using a temporary ID or registry reference
+  if (finalId) {
+    await tx.iAPAlsBlsNomination.updateMany({
+      where: {
+        OR: [
+          { instructorRegistryId: row.id },
+          ...(row.temporaryInstructorId
+            ? [
+                { temporaryAlsInstructorId: row.temporaryInstructorId },
+                { alsInstructorId: row.temporaryInstructorId },
+              ]
+            : []),
+        ],
+      },
+      data: {
+        instructorRegistryId: row.id,
+        instructorRegistryKey: row.registryKey,
+        alsInstructorId: finalId,
+        ...(row.temporaryInstructorId
+          ? { temporaryAlsInstructorId: row.temporaryInstructorId }
+          : {}),
+      },
+    });
+  }
 
   return {
     id: updated.id,
@@ -1144,6 +1185,7 @@ function mapRegistryRowForExport(
   return {
     "Registry Key": r.registryKey,
     "Instructor ID": r.instructorId || "",
+    "Temporary Instructor ID": r.temporaryInstructorId || "",
     "ID Status": r.idStatus,
     "ID Locked": r.idLocked ? "Yes" : "No",
     "Category": r.category,
@@ -1178,6 +1220,12 @@ function mapRegistryRowForExport(
       : "",
     "Source Snapshot": r.sourceSnapshotLabel || "",
     "Legacy Source": r.legacySource || "",
+    "Qualification History Submitted": r.alsQualificationSubmittedAt
+      ? r.alsQualificationSubmittedAt.toISOString()
+      : "",
+    "ALS Qualification History": r.alsQualificationHistory
+      ? JSON.stringify(r.alsQualificationHistory)
+      : "",
     "User Confirmed At": r.userConfirmedAt ? r.userConfirmedAt.toISOString() : "",
   };
 }
@@ -1347,4 +1395,273 @@ export async function generateRegistryCsvString(
     );
   }
   return "\uFEFF" + lines.join("\r\n");
+}
+
+export interface AlsQualificationCourseDetail {
+  courseDateOrYear: string;
+  venueAndCity: string;
+  courseDirectorName: string;
+  courseId: string | null;
+}
+
+export interface AlsQualificationHistoryPayload {
+  yearBecameFullAls: number;
+  alsInstructorCourse: AlsQualificationCourseDetail;
+  firstMonitoringCourse: AlsQualificationCourseDetail;
+  secondMonitoringCourse: AlsQualificationCourseDetail;
+  submittedAt?: string;
+}
+
+const TEMP_ID_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+
+export function isEligibleForTemporaryAlsIdPathway(record: {
+  category: string;
+  idLocked: boolean;
+  instructorId: string | null;
+  idStatus: string;
+}): boolean {
+  return (
+    record.category === "ALS" &&
+    !record.idLocked &&
+    !record.instructorId &&
+    record.idStatus !== "Withheld"
+  );
+}
+
+function validateSingleQualificationCourse(
+  raw: unknown,
+  label: string
+):
+  | { ok: true; value: AlsQualificationCourseDetail }
+  | { ok: false; error: string } {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return { ok: false, error: `${label}: All required details must be provided.` };
+  }
+  const obj = raw as Record<string, unknown>;
+  const courseDateOrYear =
+    typeof obj.courseDateOrYear === "string" ? obj.courseDateOrYear.trim() : "";
+  const venueAndCity =
+    typeof obj.venueAndCity === "string" ? obj.venueAndCity.trim() : "";
+  const courseDirectorName =
+    typeof obj.courseDirectorName === "string"
+      ? obj.courseDirectorName.trim()
+      : "";
+  const rawCourseId =
+    typeof obj.courseId === "string" ? obj.courseId.trim() : "";
+
+  if (courseDateOrYear.length < 2 || courseDateOrYear.length > 80) {
+    return {
+      ok: false,
+      error: `${label}: Please enter the course date or year.`,
+    };
+  }
+  if (venueAndCity.length < 2 || venueAndCity.length > 200) {
+    return {
+      ok: false,
+      error: `${label}: Please enter the course venue and city.`,
+    };
+  }
+  if (courseDirectorName.length < 2 || courseDirectorName.length > 160) {
+    return {
+      ok: false,
+      error: `${label}: Please enter the Name of Course Director.`,
+    };
+  }
+  if (rawCourseId.length > 80) {
+    return {
+      ok: false,
+      error: `${label}: Course ID must be 80 characters or fewer.`,
+    };
+  }
+
+  return {
+    ok: true,
+    value: {
+      courseDateOrYear,
+      venueAndCity,
+      courseDirectorName,
+      courseId: rawCourseId || null,
+    },
+  };
+}
+
+export function extractYearFromCourseDateOrYear(raw: string): number | null {
+  const currentYear = new Date().getFullYear();
+  const matches = Array.from(raw.matchAll(/(?<!\d)(19\d{2}|20\d{2})(?!\d)/g)).map(
+    (m) => Number(m[1])
+  );
+  const uniqueYears = Array.from(new Set(matches));
+  if (uniqueYears.length !== 1) return null;
+  const yr = uniqueYears[0];
+  if (!Number.isInteger(yr) || yr < 1980 || yr > currentYear) return null;
+  return yr;
+}
+
+export function validateAlsQualificationHistoryInput(
+  rawBody: Record<string, unknown>
+):
+  | { ok: true; data: AlsQualificationHistoryPayload }
+  | { ok: false; errors: Record<string, string>; message: string } {
+  const errors: Record<string, string> = {};
+  const currentYear = new Date().getFullYear();
+
+  const courseA = validateSingleQualificationCourse(
+    rawBody.alsInstructorCourse,
+    "A. ALS Instructor Course"
+  );
+  if (!courseA.ok) {
+    errors.alsInstructorCourse = courseA.error;
+  }
+
+  const courseB = validateSingleQualificationCourse(
+    rawBody.firstMonitoringCourse,
+    "B. First Monitoring Course"
+  );
+  if (!courseB.ok) {
+    errors.firstMonitoringCourse = courseB.error;
+  }
+
+  const courseC = validateSingleQualificationCourse(
+    rawBody.secondMonitoringCourse,
+    "C. Second Monitoring Course"
+  );
+  let derivedQualYear: number | null = null;
+  if (!courseC.ok) {
+    errors.secondMonitoringCourse = courseC.error;
+  } else {
+    derivedQualYear = extractYearFromCourseDateOrYear(
+      courseC.value.courseDateOrYear
+    );
+    if (!derivedQualYear) {
+      errors.secondMonitoringCourse = `C. Second Monitoring Course: Course date or year must include a single valid 4-digit year (1980–${currentYear}) to automatically derive your ALS qualification year.`;
+    }
+  }
+
+  if (
+    Object.keys(errors).length > 0 ||
+    !courseA.ok ||
+    !courseB.ok ||
+    !courseC.ok ||
+    !derivedQualYear
+  ) {
+    const firstMsg =
+      Object.values(errors)[0] ||
+      "Please complete all required ALS Instructor Qualification History fields.";
+    return { ok: false, errors, message: firstMsg };
+  }
+
+  return {
+    ok: true,
+    data: {
+      yearBecameFullAls: derivedQualYear,
+      alsInstructorCourse: courseA.value,
+      firstMonitoringCourse: courseB.value,
+      secondMonitoringCourse: courseC.value,
+    },
+  };
+}
+
+async function generateUniqueTemporaryAlsIdInTx(
+  tx: Prisma.TransactionClient
+): Promise<string> {
+  for (let attempt = 0; attempt < 15; attempt++) {
+    let suffix = "";
+    for (let i = 0; i < 6; i++) {
+      suffix += TEMP_ID_ALPHABET[crypto.randomInt(0, TEMP_ID_ALPHABET.length)];
+    }
+    const candidate = `TMP-ALS-${suffix}`;
+    const existing = await tx.iAPAlsBlsInstructorRegistry.findFirst({
+      where: {
+        OR: [{ temporaryInstructorId: candidate }, { instructorId: candidate }],
+      },
+      select: { id: true },
+    });
+    if (!existing) {
+      return candidate;
+    }
+  }
+  throw new Error("UNABLE_TO_ALLOCATE_TEMPORARY_ID");
+}
+
+export async function submitAlsQualificationHistoryAndTemporaryId(params: {
+  registryId: string;
+  payload: AlsQualificationHistoryPayload;
+  db?: typeof defaultPrisma;
+}) {
+  const db = params.db || defaultPrisma;
+
+  return db.$transaction(async (tx) => {
+    const existing = await tx.iAPAlsBlsInstructorRegistry.findUnique({
+      where: { id: params.registryId },
+    });
+
+    if (!existing) {
+      throw new Error("PROFILE_NOT_FOUND");
+    }
+
+    if (existing.idLocked || existing.instructorId) {
+      throw new Error("ALREADY_HAS_PERMANENT_ID");
+    }
+
+    if (existing.idStatus === "Withheld") {
+      throw new Error("WITHHELD_RECORD_REQUIRES_ADMIN_REVIEW");
+    }
+
+    if (existing.category !== "ALS") {
+      throw new Error("NON_ALS_CATEGORY_INELIGIBLE");
+    }
+
+    const now = new Date();
+    const tempId =
+      existing.temporaryInstructorId ||
+      (await generateUniqueTemporaryAlsIdInTx(tx));
+    const historyToStore: AlsQualificationHistoryPayload = {
+      ...params.payload,
+      submittedAt: now.toISOString(),
+    };
+
+    const updated = await tx.iAPAlsBlsInstructorRegistry.update({
+      where: { id: existing.id },
+      data: {
+        temporaryInstructorId: tempId,
+        alsQualificationHistory: historyToStore as unknown as Prisma.InputJsonValue,
+        alsQualificationSubmittedAt: now,
+        idYear: params.payload.yearBecameFullAls,
+        reviewRequired: true,
+        reviewReason:
+          "ALS qualification history submitted with temporary ID; pending administrative verification",
+        userConfirmedAt: existing.userConfirmedAt ?? now,
+      },
+      select: {
+        id: true,
+        registryKey: true,
+        temporaryInstructorId: true,
+        idYear: true,
+        alsQualificationHistory: true,
+        alsQualificationSubmittedAt: true,
+      },
+    });
+
+    await tx.iAPAlsBlsRegistryAuditLog.create({
+      data: {
+        registryId: existing.id,
+        registryKey: existing.registryKey,
+        actionType: existing.temporaryInstructorId
+          ? "QUALIFICATION_HISTORY_UPDATED"
+          : "TEMP_ID_ISSUED",
+        previousStatus: existing.idStatus,
+        newStatus: existing.idStatus,
+        previousCategory: existing.category,
+        newCategory: existing.category,
+        previousInstructorId: existing.temporaryInstructorId,
+        allocatedInstructorId: tempId,
+        allocatedZone: toRegistryZone(existing.idZone || existing.currentZone),
+        allocatedYear: params.payload.yearBecameFullAls,
+        note: "ALS qualification history submitted; temporary ID pending administrative verification",
+        adminPrincipal: "instructor-self-service",
+      },
+    });
+
+    return updated;
+  });
 }

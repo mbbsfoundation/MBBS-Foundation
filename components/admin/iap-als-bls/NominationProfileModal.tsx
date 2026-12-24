@@ -335,7 +335,21 @@ export default function NominationProfileModal({
                   </div>
                   <div>
                     <dt className="text-slate-500 text-xs">ALS Instructor ID</dt>
-                    <dd className="font-semibold text-slate-900">{applicant.alsInstructorId}</dd>
+                    <dd className="font-semibold text-slate-900">
+                      <span className="font-mono">{applicant.alsInstructorId}</span>
+                      {applicant.temporaryAlsInstructorId &&
+                        applicant.temporaryAlsInstructorId !== applicant.alsInstructorId && (
+                          <span className="block text-[11px] font-normal text-slate-600 mt-0.5 font-mono">
+                            Submitted Temporary ID: {applicant.temporaryAlsInstructorId}
+                          </span>
+                        )}
+                      {applicant.temporaryAlsInstructorId &&
+                        applicant.temporaryAlsInstructorId === applicant.alsInstructorId && (
+                          <span className="block text-[11px] font-semibold text-amber-800 mt-0.5">
+                            Temporary ID — Pending Admin Verification
+                          </span>
+                        )}
+                    </dd>
                   </div>
                   <div>
                     <dt className="text-slate-500 text-xs">Year Certified as ALS Instructor</dt>

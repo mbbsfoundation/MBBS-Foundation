@@ -233,6 +233,8 @@ export interface AdminApplicantDTO {
   mobileWhatsapp: string;
   iapMembershipNumber: string | null;
   alsInstructorId: string;
+  temporaryAlsInstructorId: string | null;
+  instructorRegistryKey: string | null;
   yearBecameAlsInstructor: number;
   appliedExecutiveBoard: boolean;
   appliedScientificBoard: boolean;
@@ -280,6 +282,8 @@ export interface AdminPositionCandidateRow {
   zone: string;
   iapMembershipNumber: string | null;
   alsInstructorId: string;
+  temporaryAlsInstructorId: string | null;
+  instructorRegistryKey: string | null;
   yearBecameAlsInstructor: number;
   positionPreferenceId: string;
   boardType: "EXECUTIVE_BOARD" | "SCIENTIFIC_BOARD";
@@ -332,6 +336,8 @@ function mapNominationRecord(row: {
   mobileWhatsapp: string;
   iapMembershipNumber: string | null;
   alsInstructorId: string;
+  temporaryAlsInstructorId: string | null;
+  instructorRegistryKey: string | null;
   yearBecameAlsInstructor: number;
   appliedExecutiveBoard: boolean;
   appliedScientificBoard: boolean;
@@ -416,6 +422,8 @@ function mapNominationRecord(row: {
     mobileWhatsapp: row.mobileWhatsapp,
     iapMembershipNumber: row.iapMembershipNumber,
     alsInstructorId: row.alsInstructorId,
+    temporaryAlsInstructorId: row.temporaryAlsInstructorId || null,
+    instructorRegistryKey: row.instructorRegistryKey || null,
     yearBecameAlsInstructor: row.yearBecameAlsInstructor,
     appliedExecutiveBoard: row.appliedExecutiveBoard,
     appliedScientificBoard: row.appliedScientificBoard,
@@ -1046,6 +1054,8 @@ export async function getNominationAdminData(
         zone: app.zone,
         iapMembershipNumber: app.iapMembershipNumber,
         alsInstructorId: app.alsInstructorId,
+        temporaryAlsInstructorId: app.temporaryAlsInstructorId,
+        instructorRegistryKey: app.instructorRegistryKey,
         yearBecameAlsInstructor: app.yearBecameAlsInstructor,
         positionPreferenceId: pos.id,
         boardType: pos.boardType,

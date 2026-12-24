@@ -180,6 +180,141 @@ function isPrismaUniqueViolation(err: unknown, fieldHint?: string): boolean {
   return target.toLowerCase().includes(fieldHint.toLowerCase());
 }
 
+export interface RegistryNominationLinkage {
+  instructorRegistryId: string;
+  instructorRegistryKey: string;
+  temporaryAlsInstructorId: string | null;
+  resolvedAlsInstructorId: string;
+  resolvedQualificationYear?: number | null;
+}
+
+export class InvalidTemporaryInstructorIdError extends Error {
+  httpStatus: number;
+  constructor(message: string, httpStatus: number = 400) {
+    super(message);
+    this.name = "InvalidTemporaryInstructorIdError";
+    this.httpStatus = httpStatus;
+  }
+}
+
+const TMP_ALS_ID_FORMAT = /^TMP-ALS-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{6}$/;
+
+/**
+ * Server-side validation & registry linkage for submitted ALS Instructor IDs:
+ * - Rejects any arbitrary/fabricated or withheld/non-ALS TMP-ALS-* IDs.
+ * - Enforces that temporary ALS IDs can ONLY be submitted by the instructor to whom
+ *   the ID was issued, verified through active registered email-link session authentication
+ *   AND matching nomination email.
+ * - Preserves manual permanent/legacy IDs and attaches registry linkage if present.
+ */
+export async function verifyAndResolveRegistryLinkageForNomination(
+  params: {
+    rawAlsInstructorId: string;
+    nominationNormalizedEmail: string;
+    verifiedInstructorSession: {
+      registryKey: string;
+      normalizedEmail: string;
+    } | null;
+  },
+  db: typeof defaultPrisma = defaultPrisma
+): Promise<RegistryNominationLinkage | null> {
+  const trimmed = params.rawAlsInstructorId.trim();
+  const upper = trimmed.toUpperCase();
+
+  if (upper.startsWith("TMP-ALS-")) {
+    if (!params.verifiedInstructorSession) {
+      throw new InvalidTemporaryInstructorIdError(
+        "A temporary ALS Instructor ID can only be used after verifying your registered email via Instructor Profile Confirmation. Please click 'Unable to find your Instructor ID? Update your Instructor Profile' to sign in and return.",
+        401
+      );
+    }
+
+    if (!TMP_ALS_ID_FORMAT.test(upper)) {
+      throw new InvalidTemporaryInstructorIdError(
+        "The entered temporary ALS Instructor ID format is invalid. Please generate your temporary ID via Update your Instructor Profile or enter a verified ALS Instructor ID.",
+        400
+      );
+    }
+
+    const reg = await db.iAPAlsBlsInstructorRegistry.findUnique({
+      where: { temporaryInstructorId: upper },
+      select: {
+        id: true,
+        registryKey: true,
+        normalizedEmail: true,
+        category: true,
+        idLocked: true,
+        instructorId: true,
+        idYear: true,
+        idStatus: true,
+        temporaryInstructorId: true,
+        alsQualificationHistory: true,
+      },
+    });
+
+    if (
+      !reg ||
+      reg.category !== "ALS" ||
+      reg.idStatus === "Withheld" ||
+      !reg.alsQualificationHistory
+    ) {
+      throw new InvalidTemporaryInstructorIdError(
+        "This temporary ALS Instructor ID could not be verified in the official Instructor Registry. Please update your Instructor Profile first or enter a valid permanent ALS Instructor ID.",
+        400
+      );
+    }
+
+    if (
+      reg.registryKey !== params.verifiedInstructorSession.registryKey ||
+      !reg.normalizedEmail ||
+      reg.normalizedEmail !== params.verifiedInstructorSession.normalizedEmail
+    ) {
+      throw new InvalidTemporaryInstructorIdError(
+        "This temporary ALS Instructor ID belongs to a different instructor account and cannot be used from your current session.",
+        403
+      );
+    }
+
+    if (reg.normalizedEmail !== params.nominationNormalizedEmail) {
+      throw new InvalidTemporaryInstructorIdError(
+        "Nominations using a temporary ALS Instructor ID must be submitted with the verified registered email address to which that temporary ID was issued.",
+        403
+      );
+    }
+
+    return {
+      instructorRegistryId: reg.id,
+      instructorRegistryKey: reg.registryKey,
+      temporaryAlsInstructorId: reg.temporaryInstructorId || upper,
+      resolvedAlsInstructorId:
+        reg.idLocked && reg.instructorId ? reg.instructorId : upper,
+      resolvedQualificationYear: reg.idYear,
+    };
+  }
+
+  const matchedPerm = await db.iAPAlsBlsInstructorRegistry.findUnique({
+    where: { instructorId: trimmed },
+    select: {
+      id: true,
+      registryKey: true,
+      temporaryInstructorId: true,
+      instructorId: true,
+    },
+  });
+
+  if (!matchedPerm) {
+    return null;
+  }
+
+  return {
+    instructorRegistryId: matchedPerm.id,
+    instructorRegistryKey: matchedPerm.registryKey,
+    temporaryAlsInstructorId: matchedPerm.temporaryInstructorId || null,
+    resolvedAlsInstructorId: matchedPerm.instructorId || trimmed,
+    resolvedQualificationYear: null,
+  };
+}
+
 /**
  * Atomically persists a validated nomination within a single PostgreSQL transaction,
  * then triggers a single non-blocking acknowledgement email.
@@ -189,6 +324,7 @@ export async function submitSelfNomination(
   options?: {
     ipHash?: string;
     db?: typeof defaultPrisma;
+    registryLinkage?: RegistryNominationLinkage | null;
     beforeTransactionCommitTestHook?: (tx: Prisma.TransactionClient) => Promise<void>;
   }
 ): Promise<SubmissionResult> {
@@ -273,8 +409,18 @@ export async function submitSelfNomination(
             normalizedEmail: data.normalizedEmail,
             mobileWhatsapp: data.mobileWhatsapp,
             iapMembershipNumber: data.iapMembershipNumber,
-            alsInstructorId: data.alsInstructorId,
-            yearBecameAlsInstructor: data.yearBecameAlsInstructor,
+            alsInstructorId:
+              options?.registryLinkage?.resolvedAlsInstructorId ||
+              data.alsInstructorId,
+            yearBecameAlsInstructor:
+              options?.registryLinkage?.resolvedQualificationYear ||
+              data.yearBecameAlsInstructor,
+            temporaryAlsInstructorId:
+              options?.registryLinkage?.temporaryAlsInstructorId || null,
+            instructorRegistryId:
+              options?.registryLinkage?.instructorRegistryId || null,
+            instructorRegistryKey:
+              options?.registryLinkage?.instructorRegistryKey || null,
 
             appliedExecutiveBoard: data.appliedExecutiveBoard,
             appliedScientificBoard: data.appliedScientificBoard,

@@ -10,6 +10,7 @@ import {
 import {
   deriveExpectedZoneFromState,
   getDisplayName,
+  isEligibleForTemporaryAlsIdPathway,
 } from "@/lib/iap-als-bls/instructorRegistryService";
 
 export const dynamic = "force-dynamic";
@@ -57,6 +58,12 @@ export async function GET() {
         profile: {
           registryKey: reg.registryKey,
           instructorId: reg.instructorId,
+          temporaryInstructorId: reg.temporaryInstructorId,
+          eligibleForQualificationHistory: isEligibleForTemporaryAlsIdPathway(reg),
+          alsQualificationHistory: reg.alsQualificationHistory || null,
+          alsQualificationSubmittedAt: reg.alsQualificationSubmittedAt
+            ? reg.alsQualificationSubmittedAt.toISOString()
+            : null,
           idStatus: reg.idStatus,
           idLocked: reg.idLocked,
           category: reg.category,

@@ -34,6 +34,9 @@ export interface AdminInstructorRow {
   reviewReason: string | null;
   approvalBasis: string | null;
   idFinalizedOn: string | null;
+  temporaryInstructorId?: string | null;
+  hasQualificationHistory?: boolean;
+  alsQualificationSubmittedAt?: string | null;
   legacyId: string | null;
   historicalAliases: string[];
   profileUpdateRequired: boolean;
@@ -104,6 +107,41 @@ export function InstructorDetailModal({
     reviewCorrection: string | null;
     approvalBasis: string | null;
     idFinalizedOn: string | null;
+    temporaryInstructorId: string | null;
+    alsQualificationHistory: {
+      yearBecameFullAls?: number;
+      submittedAt?: string;
+      alsInstructorCourse?: {
+        courseDateOrYear?: string;
+        venueAndCity?: string;
+        courseDirectorName?: string;
+        courseId?: string | null;
+      };
+      firstMonitoringCourse?: {
+        courseDateOrYear?: string;
+        venueAndCity?: string;
+        courseDirectorName?: string;
+        courseId?: string | null;
+      };
+      secondMonitoringCourse?: {
+        courseDateOrYear?: string;
+        venueAndCity?: string;
+        courseDirectorName?: string;
+        courseId?: string | null;
+      };
+    } | null;
+    alsQualificationSubmittedAt: string | null;
+    linkedNominations?: Array<{
+      id: string;
+      referenceNumber: string;
+      nominationCycle: string;
+      fullName: string;
+      alsInstructorId: string;
+      temporaryAlsInstructorId: string | null;
+      applicationStatus: string;
+      verificationStatus: string;
+      submittedAt: string;
+    }>;
     legacyId: string | null;
     historicalAliases: unknown;
     activityStatus?: string | null;
@@ -184,7 +222,9 @@ export function InstructorDetailModal({
         setReviewReason(r.reviewReason || "");
         setFinalizeCat(r.category);
         setFinalizeZone(r.idZone || r.currentZone || "");
-        setFinalizeYear(r.idYear ? String(r.idYear) : "");
+        const claimedYear =
+          r.idYear || r.alsQualificationHistory?.yearBecameFullAls || null;
+        setFinalizeYear(claimedYear ? String(claimedYear) : "");
         setPromoState(r.state || "");
       }
     } catch {
@@ -380,6 +420,12 @@ export function InstructorDetailModal({
                   <span className="font-mono font-bold text-[#0f2942]">
                     {detail.instructorId || "Not Allocated"}
                   </span>
+                  {detail.temporaryInstructorId && (
+                    <span className="block font-mono text-[11px] font-semibold text-amber-800 mt-0.5">
+                      Temp: {detail.temporaryInstructorId}
+                      {detail.idLocked ? " (Superseded)" : " (Pending Verification)"}
+                    </span>
+                  )}
                 </div>
                 <div>
                   <span className="text-[10px] font-bold uppercase text-slate-500 block">
@@ -694,6 +740,124 @@ export function InstructorDetailModal({
                   >
                     Confirm &amp; Allocate New ALS ID
                   </button>
+                </div>
+              )}
+
+              {detail.alsQualificationHistory && (
+                <div className="rounded-xl border border-teal-200 bg-teal-50/60 p-4 space-y-3 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <span className="font-black text-[#0f2942] uppercase tracking-wider text-[11px]">
+                        ALS Instructor Qualification History
+                      </span>
+                      <div className="text-slate-700 mt-0.5">
+                        Claimed Full ALS Qualification Year:{" "}
+                        <strong className="text-[#0f2942]">
+                          {detail.alsQualificationHistory.yearBecameFullAls ?? "—"}
+                        </strong>
+                        {detail.alsQualificationSubmittedAt && (
+                          <span className="text-slate-500 ml-2">
+                            (Submitted{" "}
+                            {new Date(detail.alsQualificationSubmittedAt).toLocaleString()}
+                            )
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    {detail.temporaryInstructorId && (
+                      <span
+                        className={`rounded-lg px-2.5 py-1 font-mono font-bold text-[11px] ${
+                          detail.idLocked
+                            ? "bg-emerald-100 text-emerald-900"
+                            : "bg-amber-100 text-amber-950 border border-amber-300"
+                        }`}
+                      >
+                        {detail.temporaryInstructorId}
+                        {detail.idLocked
+                          ? ` → ${detail.instructorId}`
+                          : " • Pending Admin Verification"}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    {[
+                      {
+                        label: "A. ALS Instructor Course",
+                        c: detail.alsQualificationHistory.alsInstructorCourse,
+                      },
+                      {
+                        label: "B. First Monitoring Course",
+                        c: detail.alsQualificationHistory.firstMonitoringCourse,
+                      },
+                      {
+                        label: "C. Second Monitoring Course",
+                        c: detail.alsQualificationHistory.secondMonitoringCourse,
+                      },
+                    ].map(({ label, c }) => (
+                      <div
+                        key={label}
+                        className="rounded-lg border border-slate-200 bg-white p-3 space-y-1"
+                      >
+                        <div className="font-bold text-[#0f2942]">{label}</div>
+                        <div>
+                          <span className="text-slate-500">Date / Year:</span>{" "}
+                          <strong>{c?.courseDateOrYear || "—"}</strong>
+                        </div>
+                        <div>
+                          <span className="text-slate-500">Venue &amp; City:</span>{" "}
+                          <span>{c?.venueAndCity || "—"}</span>
+                        </div>
+                        <div>
+                          <span className="text-slate-500">Director:</span>{" "}
+                          <span>{c?.courseDirectorName || "—"}</span>
+                        </div>
+                        {c?.courseId && (
+                          <div>
+                            <span className="text-slate-500">Course ID:</span>{" "}
+                            <span className="font-mono">{c.courseId}</span>
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {detail.linkedNominations && detail.linkedNominations.length > 0 && (
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs space-y-2">
+                  <div className="font-bold uppercase tracking-wider text-[11px] text-[#0f2942]">
+                    Linked Self-Nominations ({detail.linkedNominations.length})
+                  </div>
+                  <div className="space-y-1.5">
+                    {detail.linkedNominations.map((nom) => (
+                      <div
+                        key={nom.id}
+                        className="rounded border border-slate-200 bg-white px-3 py-2 flex flex-wrap items-center justify-between gap-2"
+                      >
+                        <div>
+                          <span className="font-mono font-bold text-[#0f2942]">
+                            {nom.referenceNumber}
+                          </span>{" "}
+                          <span className="text-slate-600">
+                            ({nom.nominationCycle})
+                          </span>
+                        </div>
+                        <div className="text-slate-700">
+                          ID: <span className="font-mono font-semibold">{nom.alsInstructorId}</span>
+                          {nom.temporaryAlsInstructorId &&
+                            nom.temporaryAlsInstructorId !== nom.alsInstructorId && (
+                              <span className="text-slate-500 ml-1.5 font-mono">
+                                (Orig. {nom.temporaryAlsInstructorId})
+                              </span>
+                            )}
+                          <span className="ml-2 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold">
+                            {nom.verificationStatus}
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
                 </div>
               )}
 

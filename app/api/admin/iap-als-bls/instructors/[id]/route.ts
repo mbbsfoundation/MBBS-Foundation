@@ -45,8 +45,35 @@ export async function GET(
       );
     }
 
+    const linkedNominations = await prisma.iAPAlsBlsNomination.findMany({
+      where: {
+        OR: [
+          { instructorRegistryId: record.id },
+          ...(record.temporaryInstructorId
+            ? [
+                { temporaryAlsInstructorId: record.temporaryInstructorId },
+                { alsInstructorId: record.temporaryInstructorId },
+              ]
+            : []),
+          ...(record.instructorId ? [{ alsInstructorId: record.instructorId }] : []),
+        ],
+      },
+      select: {
+        id: true,
+        referenceNumber: true,
+        nominationCycle: true,
+        fullName: true,
+        alsInstructorId: true,
+        temporaryAlsInstructorId: true,
+        applicationStatus: true,
+        verificationStatus: true,
+        submittedAt: true,
+      },
+      orderBy: { submittedAt: "desc" },
+    });
+
     return NextResponse.json(
-      { success: true, record },
+      { success: true, record: { ...record, linkedNominations } },
       { headers: NO_STORE_RESPONSE_HEADERS }
     );
   } catch (err) {
