@@ -532,7 +532,7 @@ function mapNominationRecord(row: {
  */
 export async function getNominationAdminSummary(): Promise<NominationSummaryMetrics> {
   const cycle = getActiveNominationCycle();
-  const portalOpen = isNominationsPortalOpen();
+  const portalOpen = await isNominationsPortalOpen();
 
   const [
     totalUniqueApplicants,

@@ -13,7 +13,7 @@ export const metadata: Metadata = {
     "A structured online learning programme and foundational guide based on 'MBBS Foundation: Your First Book of Medicine', aligned with the NMC competency-based medical education framework for MBBS students and healthcare professionals across India.",
 };
 
-export default function Home() {
+export default async function Home() {
   const reviews = [
     {
       role: "Student",
@@ -95,11 +95,11 @@ export default function Home() {
     },
   ];
 
-  const showNominationsBanner = isNominationsPortalOpen();
+  const showNominationsBanner = await isNominationsPortalOpen();
 
   return (
     <main className="min-h-screen bg-white text-slate-900 font-sans">
-      {showNominationsBanner && (
+      {showNominationsBanner ? (
         <section
           aria-label="IAP ALS–BLS Group Self-Nominations Announcement"
           className="border-b border-sky-200 bg-gradient-to-r from-sky-50 via-blue-50/90 to-sky-50 py-2.5 sm:py-3"
@@ -119,6 +119,30 @@ export default function Home() {
                 className="inline-flex items-center justify-center rounded-lg bg-[#0f2942] hover:bg-[#173b5e] px-4 py-2 text-xs sm:text-sm font-bold text-white shadow-2xs transition whitespace-nowrap shrink-0 cursor-pointer"
               >
                 Submit Self-Nomination
+              </Link>
+            </div>
+          </div>
+        </section>
+      ) : (
+        <section
+          aria-label="IAP ALS–BLS Group Instructor Registry and Credential Update"
+          className="border-b border-sky-200 bg-gradient-to-r from-sky-50 via-blue-50/90 to-sky-50 py-2.5 sm:py-3"
+        >
+          <div className="mx-auto max-w-7xl xl:max-w-[1400px] px-4 sm:px-6 lg:px-8">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-4">
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm">
+                <span className="inline-flex items-center rounded-md bg-[#0f2942] px-2.5 py-0.5 text-xs font-bold tracking-wide text-white shrink-0">
+                  IAP ALS–BLS Group
+                </span>
+                <p className="font-semibold text-[#0f2942] leading-snug">
+                  Instructor Registry &amp; Credential Update
+                </p>
+              </div>
+              <Link
+                href="/iap-als-bls/instructor-profile"
+                className="inline-flex items-center justify-center rounded-lg bg-[#0f2942] hover:bg-[#173b5e] px-4 py-2 text-xs sm:text-sm font-bold text-white shadow-2xs transition whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                Access Instructor Profile
               </Link>
             </div>
           </div>

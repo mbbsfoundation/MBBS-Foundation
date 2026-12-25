@@ -1460,6 +1460,14 @@ model IAPAlsBlsInstructorChangeRequest {
   @@index([status, createdAt])
 }
 
+model IAPAlsBlsPortalSettings {
+  key                  String   @id
+  acceptingNominations Boolean  @default(true)
+  updatedBy            String?
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+}
+
 
 
 

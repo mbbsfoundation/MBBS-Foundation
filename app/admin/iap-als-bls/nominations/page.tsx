@@ -74,6 +74,10 @@ export default function IapAlsBlsNominationsAdminPage() {
   const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
   const [page, setPage] = useState<number>(1);
   const [pageSize, setPageSize] = useState<number>(25);
+  const [toggleBusy, setToggleBusy] = useState<boolean>(false);
+  const [showCloseConfirm, setShowCloseConfirm] = useState<boolean>(false);
+  const [toggleFeedback, setToggleFeedback] = useState<string | null>(null);
+  const [toggleError, setToggleError] = useState<string | null>(null);
 
   useEffect(() => {
     async function checkAuth() {
@@ -199,6 +203,55 @@ export default function IapAlsBlsNominationsAdminPage() {
   const handleLogout = async () => {
     await fetch("/api/cprsanjeevani/auth", { method: "DELETE" });
     setIsAuthenticated(false);
+  };
+
+  const applyPortalToggle = async (nextOpen: boolean) => {
+    setToggleBusy(true);
+    setToggleError(null);
+    setToggleFeedback(null);
+    try {
+      const res = await fetch("/api/admin/iap-als-bls/nominations", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ acceptingNominations: nextOpen }),
+      });
+      const data = await res.json().catch(() => null);
+      if (res.status === 401) {
+        setIsAuthenticated(false);
+        return;
+      }
+      if (!res.ok || !data?.success) {
+        setToggleError(
+          data?.error || "Unable to update Accepting Nominations status."
+        );
+        return;
+      }
+      setSummary((prev) =>
+        prev ? { ...prev, portalOpen: Boolean(data.portalOpen) } : prev
+      );
+      setShowCloseConfirm(false);
+      setToggleFeedback(
+        data.portalOpen
+          ? "Accepting Nominations is now ON — public form and homepage announcement are active."
+          : "Accepting Nominations is now OFF — public form shows Nomination Cycle Closed and homepage switched to Instructor Profile banner."
+      );
+      await loadData();
+    } catch {
+      setToggleError("Network error while updating Accepting Nominations setting.");
+    } finally {
+      setToggleBusy(false);
+    }
+  };
+
+  const handleToggleSwitchClick = () => {
+    if (toggleBusy) return;
+    setToggleError(null);
+    setToggleFeedback(null);
+    if (summary?.portalOpen) {
+      setShowCloseConfirm(true);
+    } else {
+      void applyPortalToggle(true);
+    }
   };
 
   const clearFilters = () => {
@@ -351,27 +404,114 @@ export default function IapAlsBlsNominationsAdminPage() {
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-            <a
-              href={exportApplicantsUrl}
-              download
-              data-testid="export-applicants-csv"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 px-3.5 py-2.5 text-xs font-bold text-slate-800 transition"
-            >
-              <span>📥</span>
-              <span>Export A: Applicant Master CSV</span>
-            </a>
-            <a
-              href={exportPositionsUrl}
-              download
-              data-testid="export-positions-csv"
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#0f2942] hover:bg-teal-800 px-3.5 py-2.5 text-xs font-bold text-white transition"
-            >
-              <span>📥</span>
-              <span>Export B: Position-Wise CSV</span>
-            </a>
+          <div className="flex flex-col items-start lg:items-end gap-3 shrink-0">
+            {/* Google Forms-style Accepting Nominations Toggle */}
+            <div className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2">
+              <div className="text-left">
+                <span className="text-xs font-bold text-[#0f2942] block leading-tight">
+                  Accepting Nominations
+                </span>
+                <span className="text-[11px] text-slate-500">
+                  {summary?.portalOpen
+                    ? "ON — Accepting public submissions"
+                    : "OFF — Nomination Cycle Closed"}
+                </span>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={Boolean(summary?.portalOpen)}
+                aria-label="Accepting Nominations"
+                data-testid="accepting-nominations-toggle"
+                disabled={toggleBusy || summary === null}
+                onClick={handleToggleSwitchClick}
+                className={`relative inline-flex h-7 w-13 shrink-0 items-center rounded-full border-2 border-transparent transition-colors focus:outline-none focus:ring-2 focus:ring-[#0f2942] focus:ring-offset-2 cursor-pointer disabled:opacity-50 ${
+                  summary?.portalOpen ? "bg-teal-600" : "bg-slate-300"
+                }`}
+              >
+                <span
+                  className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
+                    summary?.portalOpen ? "translate-x-6" : "translate-x-0.5"
+                  }`}
+                />
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              <a
+                href={exportApplicantsUrl}
+                download
+                data-testid="export-applicants-csv"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 px-3.5 py-2.5 text-xs font-bold text-slate-800 transition"
+              >
+                <span>📥</span>
+                <span>Export A: Applicant Master CSV</span>
+              </a>
+              <a
+                href={exportPositionsUrl}
+                download
+                data-testid="export-positions-csv"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#0f2942] hover:bg-teal-800 px-3.5 py-2.5 text-xs font-bold text-white transition"
+              >
+                <span>📥</span>
+                <span>Export B: Position-Wise CSV</span>
+              </a>
+            </div>
           </div>
         </div>
+
+        {/* Confirmation Prompt Before Closing Nominations */}
+        {showCloseConfirm && (
+          <div
+            role="alertdialog"
+            aria-labelledby="close-nominations-confirm-title"
+            data-testid="close-nominations-confirm"
+            className="rounded-2xl border border-amber-300 bg-amber-50 p-4 sm:p-5 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+          >
+            <div className="space-y-1">
+              <h2
+                id="close-nominations-confirm-title"
+                className="text-sm font-black text-amber-950"
+              >
+                Close Public Self-Nominations Portal?
+              </h2>
+              <p className="text-xs sm:text-sm text-amber-900 leading-relaxed">
+                Switching Accepting Nominations OFF will immediately replace the public form with the &ldquo;Nomination Cycle Closed&rdquo; notice, reject new form submissions (including tabs already opened), and switch the homepage banner to Instructor Registry &amp; Credential Update. You can reopen nominations anytime.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                disabled={toggleBusy}
+                onClick={() => setShowCloseConfirm(false)}
+                className="rounded-xl border border-slate-300 bg-white hover:bg-slate-50 px-4 py-2 text-xs font-bold text-slate-700 transition cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={toggleBusy}
+                data-testid="confirm-close-nominations-btn"
+                onClick={() => void applyPortalToggle(false)}
+                className="rounded-xl bg-rose-700 hover:bg-rose-800 px-4 py-2 text-xs font-bold text-white transition cursor-pointer disabled:opacity-50"
+              >
+                {toggleBusy ? "Closing..." : "Confirm Close Nominations"}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {(toggleFeedback || toggleError) && (
+          <div
+            className={`rounded-xl border px-4 py-3 text-xs sm:text-sm font-semibold ${
+              toggleError
+                ? "border-rose-200 bg-rose-50 text-rose-900"
+                : "border-teal-200 bg-teal-50 text-teal-900"
+            }`}
+          >
+            {toggleError || toggleFeedback}
+          </div>
+        )}
 
         {/* 8 Summary Metric Cards */}
         <section

@@ -50,14 +50,14 @@ const RESTRICTED_SERVER_MANAGED_KEYS = [
  * payload validation, atomic transaction persistence, and decoupled email dispatch.
  */
 export async function POST(request: NextRequest) {
-  // 1. Server-side submission control (defaults to closed unless IAP_NOMINATIONS_OPEN === "true")
-  if (!isNominationsPortalOpen()) {
+  // 1. Server-side submission control (checks persistent DB toggle, falling back to IAP_NOMINATIONS_OPEN)
+  if (!(await isNominationsPortalOpen())) {
     return NextResponse.json(
       {
         success: false,
         error: "PORTAL_CLOSED",
         message:
-          "The IAP ALS–BLS Group nomination portal is not currently accepting online submissions.",
+          "The IAP ALS–BLS Group nomination cycle is closed and no longer accepting submissions.",
       },
       { status: 403, headers: NO_STORE_RESPONSE_HEADERS }
     );
