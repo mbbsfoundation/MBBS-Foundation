@@ -1074,6 +1074,7 @@ enum IAPNominationStatus {
 
 enum IAPInstructorVerificationStatus {
   PENDING_VERIFICATION
+  IM_CREDENTIAL_VERIFICATION_PENDING
   VERIFIED_VALID
   CLARIFICATION_REQUIRED
   NOT_ELIGIBLE
@@ -1166,6 +1167,12 @@ model IAPAlsBlsNomination {
   instructorRegistryId            String?
   instructorRegistryKey           String?
 
+  // Temporary IM Pathway (nomination screening only; does not alter registry or confer full ALS status)
+  isTemporaryImPathway            Boolean                         @default(false)
+  temporaryImInstructorId         String?                         @unique
+  imAlsCourseVenue                String?
+  imAlsCourseDirector             String?
+
   createdAt                       DateTime                        @default(now())
   updatedAt                       DateTime                        @updatedAt
 
@@ -1186,6 +1193,7 @@ model IAPAlsBlsNomination {
   @@index([submittedAt])
   @@index([instructorRegistryId])
   @@index([temporaryAlsInstructorId])
+  @@index([isTemporaryImPathway])
 }
 
 model IAPAlsBlsPositionPreference {

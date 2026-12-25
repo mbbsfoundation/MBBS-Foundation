@@ -14,6 +14,10 @@ import {
 
 const VERIFICATION_OPTIONS = [
   { value: "PENDING_VERIFICATION", label: "Pending verification" },
+  {
+    value: "IM_CREDENTIAL_VERIFICATION_PENDING",
+    label: "IM — Credential Verification Pending",
+  },
   { value: "VERIFIED_VALID", label: "Verified" },
   { value: "CLARIFICATION_REQUIRED", label: "Clarification required" },
   { value: "NOT_ELIGIBLE", label: "Not eligible" },
@@ -334,9 +338,18 @@ export default function NominationProfileModal({
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-slate-500 text-xs">ALS Instructor ID</dt>
+                    <dt className="text-slate-500 text-xs">
+                      {applicant.isTemporaryImPathway
+                        ? "Temporary IM ID"
+                        : "ALS Instructor ID"}
+                    </dt>
                     <dd className="font-semibold text-slate-900">
                       <span className="font-mono">{applicant.alsInstructorId}</span>
+                      {applicant.isTemporaryImPathway && (
+                        <span className="block text-[11px] font-semibold text-amber-900 mt-0.5">
+                          IM — Credential Verification Pending (Nomination screening only)
+                        </span>
+                      )}
                       {applicant.temporaryAlsInstructorId &&
                         applicant.temporaryAlsInstructorId !== applicant.alsInstructorId && (
                           <span className="block text-[11px] font-normal text-slate-600 mt-0.5 font-mono">
@@ -352,9 +365,33 @@ export default function NominationProfileModal({
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-slate-500 text-xs">Year Certified as ALS Instructor</dt>
+                    <dt className="text-slate-500 text-xs">
+                      {applicant.isTemporaryImPathway
+                        ? "Year Attended ALS Instructor Course (IM)"
+                        : "Year Certified as ALS Instructor"}
+                    </dt>
                     <dd className="font-semibold text-slate-900">{applicant.yearBecameAlsInstructor}</dd>
                   </div>
+                  {applicant.isTemporaryImPathway && (
+                    <>
+                      <div>
+                        <dt className="text-slate-500 text-xs">
+                          ALS Instructor Course Venue (IM Pathway)
+                        </dt>
+                        <dd className="font-semibold text-slate-900">
+                          {applicant.imAlsCourseVenue || "—"}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt className="text-slate-500 text-xs">
+                          Course Director (IM Pathway)
+                        </dt>
+                        <dd className="font-semibold text-slate-900">
+                          {applicant.imAlsCourseDirector || "—"}
+                        </dd>
+                      </div>
+                    </>
+                  )}
                 </dl>
               </section>
 

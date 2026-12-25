@@ -161,6 +161,11 @@ export function ExecutiveComparisonTable({
                   <div className="font-mono text-[10px] text-slate-500">
                     {r.referenceNumber}
                   </div>
+                  {r.isTemporaryImPathway && (
+                    <div className="mt-0.5 font-mono text-[10px] font-bold text-amber-900">
+                      {r.temporaryImInstructorId || r.alsInstructorId}
+                    </div>
+                  )}
                 </td>
                 <td className="px-3 py-3">
                   <div className="font-semibold text-[#0f2942]">
@@ -330,6 +335,11 @@ export function ScientificComparisonTable({
                 <div className="font-mono text-[10px] text-slate-500">
                   {r.referenceNumber}
                 </div>
+                {r.isTemporaryImPathway && (
+                  <div className="mt-0.5 font-mono text-[10px] font-bold text-amber-900">
+                    {r.temporaryImInstructorId || r.alsInstructorId}
+                  </div>
+                )}
               </td>
               <td className="px-3 py-3">
                 <div className="font-semibold text-teal-900">
@@ -446,6 +456,11 @@ export function UniqueApplicantsTable({
                 <div className="font-mono text-[11px] text-slate-500">
                   {app.referenceNumber}
                 </div>
+                {app.isTemporaryImPathway && (
+                  <div className="font-mono text-[11px] font-bold text-amber-900">
+                    {app.temporaryImInstructorId || app.alsInstructorId}
+                  </div>
+                )}
                 <div className="text-[11px] text-slate-500">
                   {app.email}
                 </div>

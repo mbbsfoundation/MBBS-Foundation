@@ -163,6 +163,8 @@ export interface SubmissionResult {
   executiveFirstPreferenceLabel: string | null;
   scientificFirstPreferenceLabel: string | null;
   acknowledgementEmailSent: boolean;
+  isTemporaryImPathway: boolean;
+  temporaryImInstructorId: string | null;
 }
 
 function isPrismaUniqueViolation(err: unknown, fieldHint?: string): boolean {
@@ -198,6 +200,29 @@ export class InvalidTemporaryInstructorIdError extends Error {
 }
 
 const TMP_ALS_ID_FORMAT = /^TMP-ALS-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{6}$/;
+const TMP_IM_ID_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+
+async function generateUniqueTemporaryImIdInTx(
+  tx: Prisma.TransactionClient
+): Promise<string> {
+  for (let attempt = 0; attempt < 15; attempt++) {
+    let suffix = "";
+    for (let i = 0; i < 6; i++) {
+      suffix += TMP_IM_ID_ALPHABET[crypto.randomInt(0, TMP_IM_ID_ALPHABET.length)];
+    }
+    const candidate = `TMP-IM-${suffix}`;
+    const existing = await tx.iAPAlsBlsNomination.findFirst({
+      where: {
+        OR: [{ temporaryImInstructorId: candidate }, { alsInstructorId: candidate }],
+      },
+      select: { id: true },
+    });
+    if (!existing) {
+      return candidate;
+    }
+  }
+  throw new Error("UNABLE_TO_ALLOCATE_TEMPORARY_IM_ID");
+}
 
 /**
  * Server-side validation & registry linkage for submitted ALS Instructor IDs:
@@ -220,6 +245,13 @@ export async function verifyAndResolveRegistryLinkageForNomination(
 ): Promise<RegistryNominationLinkage | null> {
   const trimmed = params.rawAlsInstructorId.trim();
   const upper = trimmed.toUpperCase();
+
+  if (upper.startsWith("TMP-IM-")) {
+    throw new InvalidTemporaryInstructorIdError(
+      "Temporary IM IDs are generated automatically on submission via the Continue with Temporary IM ID pathway and cannot be entered manually.",
+      400
+    );
+  }
 
   if (upper.startsWith("TMP-ALS-")) {
     if (!params.verifiedInstructorSession) {
@@ -361,9 +393,10 @@ export async function submitSelfNomination(
     id: string;
     referenceNumber: string;
     submittedAt: Date;
+    temporaryImInstructorId: string | null;
   } | null = null;
 
-  // Retry loop solely for extremely rare referenceNumber collisions (up to 5 attempts).
+  // Retry loop solely for extremely rare referenceNumber / temporaryImInstructorId collisions (up to 5 attempts).
   // Email+cycle duplicate collisions fail immediately with DuplicateNominationError.
   for (let attempt = 0; attempt < 5; attempt++) {
     const candidateRef = generateNominationReferenceNumber();
@@ -386,6 +419,10 @@ export async function submitSelfNomination(
             "An expression of interest for this nomination cycle has already been recorded for this email address."
           );
         }
+
+        const assignedTempImId = data.isTemporaryImPathway
+          ? await generateUniqueTemporaryImIdInTx(tx)
+          : null;
 
         const nomination = await tx.iAPAlsBlsNomination.create({
           data: {
@@ -410,17 +447,31 @@ export async function submitSelfNomination(
             mobileWhatsapp: data.mobileWhatsapp,
             iapMembershipNumber: data.iapMembershipNumber,
             alsInstructorId:
+              assignedTempImId ||
               options?.registryLinkage?.resolvedAlsInstructorId ||
               data.alsInstructorId,
             yearBecameAlsInstructor:
-              options?.registryLinkage?.resolvedQualificationYear ||
-              data.yearBecameAlsInstructor,
-            temporaryAlsInstructorId:
-              options?.registryLinkage?.temporaryAlsInstructorId || null,
-            instructorRegistryId:
-              options?.registryLinkage?.instructorRegistryId || null,
-            instructorRegistryKey:
-              options?.registryLinkage?.instructorRegistryKey || null,
+              data.isTemporaryImPathway
+                ? data.yearBecameAlsInstructor
+                : options?.registryLinkage?.resolvedQualificationYear ||
+                  data.yearBecameAlsInstructor,
+            temporaryAlsInstructorId: data.isTemporaryImPathway
+              ? null
+              : options?.registryLinkage?.temporaryAlsInstructorId || null,
+            instructorRegistryId: data.isTemporaryImPathway
+              ? null
+              : options?.registryLinkage?.instructorRegistryId || null,
+            instructorRegistryKey: data.isTemporaryImPathway
+              ? null
+              : options?.registryLinkage?.instructorRegistryKey || null,
+            isTemporaryImPathway: data.isTemporaryImPathway,
+            temporaryImInstructorId: assignedTempImId,
+            imAlsCourseVenue: data.isTemporaryImPathway
+              ? data.imAlsCourseVenue
+              : null,
+            imAlsCourseDirector: data.isTemporaryImPathway
+              ? data.imAlsCourseDirector
+              : null,
 
             appliedExecutiveBoard: data.appliedExecutiveBoard,
             appliedScientificBoard: data.appliedScientificBoard,
@@ -446,7 +497,9 @@ export async function submitSelfNomination(
 
             // Strictly server-derived statuses (never client-supplied)
             applicationStatus: "SUBMITTED",
-            verificationStatus: "PENDING_VERIFICATION",
+            verificationStatus: data.isTemporaryImPathway
+              ? "IM_CREDENTIAL_VERIFICATION_PENDING"
+              : "PENDING_VERIFICATION",
             acknowledgementEmailStatus: "PENDING",
             acknowledgementEmailAttempts: 0,
             acknowledgementEmailSent: false,
@@ -456,6 +509,7 @@ export async function submitSelfNomination(
             id: true,
             referenceNumber: true,
             submittedAt: true,
+            temporaryImInstructorId: true,
           },
         });
 
@@ -582,7 +636,11 @@ export async function submitSelfNomination(
         );
       }
 
-      if (isPrismaUniqueViolation(err, "referenceNumber") && attempt < 4) {
+      if (
+        (isPrismaUniqueViolation(err, "referenceNumber") ||
+          isPrismaUniqueViolation(err, "temporaryImInstructorId")) &&
+        attempt < 4
+      ) {
         continue;
       }
 
@@ -674,5 +732,7 @@ export async function submitSelfNomination(
       ? getScientificPositionLabel(data.scientificFirstPreference)
       : null,
     acknowledgementEmailSent: emailSent,
+    isTemporaryImPathway: data.isTemporaryImPathway,
+    temporaryImInstructorId: createdRecord.temporaryImInstructorId,
   };
 }

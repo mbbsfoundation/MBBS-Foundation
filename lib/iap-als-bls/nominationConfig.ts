@@ -92,6 +92,16 @@ export const EXECUTIVE_BOARD_POSITIONS: PositionOption<ExecutivePositionCode>[] 
 ];
 
 /**
+ * Executive Board positions accessible under the Temporary IM ID pathway.
+ * National/Zonal/State operational leadership roles remain restricted unless explicitly approved.
+ */
+export const IM_ALLOWED_EXECUTIVE_POSITION_CODES: ReadonlyArray<ExecutivePositionCode> =
+  ["SCHOOL_CPR_PROGRAMME_COORDINATOR", "NURSING_ALS_COORDINATOR"];
+
+export const IM_DECLARATION_VALID_STATUS_LABEL =
+  "I confirm that I am an Instructor under Monitoring (IM) in the IAP ALS–BLS Group and understand that this Temporary IM ID is for nomination screening purposes only and does not confer full ALS Instructor status or certification.";
+
+/**
  * Scientific Board positions.
  * Continuing scientific membership (not a fixed two-year term).
  */

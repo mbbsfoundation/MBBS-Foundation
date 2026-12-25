@@ -12,6 +12,8 @@ import {
   DECLARATIONS,
   INDIA_STATES_WITH_ZONES,
   getDefaultZoneForState,
+  IM_ALLOWED_EXECUTIVE_POSITION_CODES,
+  IM_DECLARATION_VALID_STATUS_LABEL,
   type ExecutivePositionCode,
   type ScientificPositionCode,
   type LeadershipRoleCode,
@@ -36,6 +38,9 @@ const INITIAL_FORM_STATE: NominationFormPayload = {
   iapMembershipNumber: "",
   alsInstructorId: "",
   yearBecameAlsInstructor: "",
+  imPathway: false,
+  imAlsCourseVenue: "",
+  imAlsCourseDirector: "",
 
   appliedExecutiveBoard: false,
   appliedScientificBoard: false,
@@ -147,6 +152,9 @@ interface SubmissionReceipt {
   executiveFirstPreferenceLabel: string | null;
   scientificFirstPreferenceLabel: string | null;
   acknowledgementEmailSent: boolean;
+  isTemporaryImPathway?: boolean;
+  temporaryImInstructorId?: string | null;
+  verificationStatusLabel?: string | null;
 }
 
 export default function SelfNominationForm({
@@ -269,6 +277,51 @@ export default function SelfNominationForm({
       // Proceed even if sessionStorage is unavailable
     }
     window.location.href = "/iap-als-bls/instructor-profile?source=nomination";
+  };
+
+  const imAllowedExecSet = useMemo(
+    () => new Set<ExecutivePositionCode>(IM_ALLOWED_EXECUTIVE_POSITION_CODES),
+    []
+  );
+
+  const handleActivateTemporaryImPathway = () => {
+    setLookupOpen(false);
+    setProfilePopulateNotice(null);
+    setForm((prev) => {
+      const filteredExec = prev.executivePositions.filter((c) =>
+        imAllowedExecSet.has(c)
+      );
+      const filteredPref =
+        prev.executiveFirstPreference &&
+        imAllowedExecSet.has(prev.executiveFirstPreference)
+          ? prev.executiveFirstPreference
+          : filteredExec.length === 1
+          ? filteredExec[0]
+          : "";
+      return {
+        ...prev,
+        imPathway: true,
+        alsInstructorId: "",
+        executivePositions: filteredExec,
+        executiveFirstPreference: filteredPref,
+      };
+    });
+    clearFieldError("alsInstructorId");
+    clearFieldError("executivePositions");
+    clearFieldError("executiveFirstPreference");
+    clearFieldError("confirmValidInstructor");
+  };
+
+  const handleExitTemporaryImPathway = () => {
+    setForm((prev) => ({
+      ...prev,
+      imPathway: false,
+      imAlsCourseVenue: "",
+      imAlsCourseDirector: "",
+    }));
+    clearFieldError("imAlsCourseVenue");
+    clearFieldError("imAlsCourseDirector");
+    clearFieldError("confirmValidInstructor");
   };
 
   const openInstructorLookup = () => {
@@ -756,10 +809,33 @@ export default function SelfNominationForm({
 
         <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-5 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-3 border-b border-slate-200">
-            <div>
-              <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 block">
-                Nomination Reference Number
-              </span>
+              <div>
+                <span className="text-xs font-medium text-slate-500 block">
+                  {receipt.isTemporaryImPathway
+                    ? "Temporary IM ID (Generated for Nomination)"
+                    : ""}
+                </span>
+                {receipt.isTemporaryImPathway && receipt.temporaryImInstructorId && (
+                  <div className="mb-2">
+                    <span
+                      data-testid="temporary-im-id-badge"
+                      className="inline-block font-mono text-base sm:text-lg font-black text-amber-950 bg-amber-100 border border-amber-300 rounded-md px-3 py-1"
+                    >
+                      {receipt.temporaryImInstructorId}
+                    </span>
+                    <span className="mt-1.5 block text-xs font-bold text-amber-900">
+                      Status: {receipt.verificationStatusLabel || "IM — Credential Verification Pending"}
+                    </span>
+                    <span className="mt-0.5 block text-[11px] text-slate-600">
+                      This temporary IM ID is for nomination screening purposes only and does not confer certified full ALS Instructor status or certification.
+                    </span>
+                  </div>
+                )}
+              </div>
+              <div>
+                <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 block">
+                  Nomination Reference Number
+                </span>
               <span
                 className="mt-1 inline-block font-mono text-lg sm:text-xl font-bold text-[#0f2942]"
                 data-testid="nomination-reference-number"
@@ -918,10 +994,27 @@ export default function SelfNominationForm({
               </div>
               <div>
                 <dt className="text-xs font-medium text-slate-500">
-                  ALS Instructor ID &amp; Year Certified
+                  {form.imPathway
+                    ? "Temporary IM ID & Course Year (IM Pathway)"
+                    : "ALS Instructor ID & Year Certified"}
                 </dt>
                 <dd className="font-semibold text-slate-900">
-                  {form.alsInstructorId} (Since {form.yearBecameAlsInstructor})
+                  {form.imPathway ? (
+                    <>
+                      <span>TMP-IM-XXXXXX (Generated on submission)</span> &bull;{" "}
+                      <span>Attended ALS Instructor Course: {form.yearBecameAlsInstructor}</span>
+                      <div className="text-xs font-normal text-slate-600 mt-0.5">
+                        Venue: {form.imAlsCourseVenue} &bull; Director: {form.imAlsCourseDirector}
+                      </div>
+                      <div className="text-xs font-semibold text-amber-900 mt-0.5">
+                        Status: IM — Credential Verification Pending
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      {form.alsInstructorId} (Since {form.yearBecameAlsInstructor})
+                    </>
+                  )}
                 </dd>
               </div>
             </dl>
@@ -1515,46 +1608,114 @@ export default function SelfNominationForm({
 
           {/* Instructor ID, Year & Action Panel Grid */}
           <div className="sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-5 items-start">
-            {/* ALS Instructor ID */}
+            {/* ALS Instructor ID or Temporary IM Pathway */}
             <div className="order-1 sm:col-start-1 sm:row-start-1 sm:row-span-2">
-              <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
-                <label
-                  htmlFor="alsInstructorId"
-                  className="block text-sm font-semibold text-slate-800"
-                >
-                  ALS Instructor Identification / Registration Number{" "}
-                  <span className="text-red-600">*</span>
-                </label>
-                <button
-                  type="button"
-                  onClick={openInstructorLookup}
-                  aria-expanded={lookupOpen}
-                  className="text-xs font-semibold text-[#0f2942] hover:text-teal-800 underline underline-offset-2 cursor-pointer"
-                >
-                  Find my Instructor ID
-                </button>
-              </div>
-              <input
-                id="alsInstructorId"
-                name="alsInstructorId"
-                type="text"
-                value={form.alsInstructorId}
-                onChange={(e) => {
-                  updateField("alsInstructorId", e.target.value);
-                  setProfilePopulateNotice(null);
-                }}
-                placeholder="Enter ALS Instructor ID"
-                className={inputClasses(Boolean(fieldErrors.alsInstructorId))}
-              />
-              <FieldError message={fieldErrors.alsInstructorId} />
+              {!form.imPathway ? (
+                <>
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                    <label
+                      htmlFor="alsInstructorId"
+                      className="block text-sm font-semibold text-slate-800"
+                    >
+                      ALS Instructor Identification / Registration Number{" "}
+                      <span className="text-red-600">*</span>
+                    </label>
+                    <button
+                      type="button"
+                      onClick={openInstructorLookup}
+                      aria-expanded={lookupOpen}
+                      className="text-xs font-semibold text-[#0f2942] hover:text-teal-800 underline underline-offset-2 cursor-pointer"
+                    >
+                      Find my Instructor ID
+                    </button>
+                  </div>
+                  <input
+                    id="alsInstructorId"
+                    name="alsInstructorId"
+                    type="text"
+                    value={form.alsInstructorId}
+                    onChange={(e) => {
+                      updateField("alsInstructorId", e.target.value);
+                      setProfilePopulateNotice(null);
+                    }}
+                    placeholder="Enter ALS Instructor ID"
+                    className={inputClasses(Boolean(fieldErrors.alsInstructorId))}
+                  />
+                  <FieldError message={fieldErrors.alsInstructorId} />
 
-              {profilePopulateNotice && (
-                <p className="mt-1.5 rounded-md border border-teal-200 bg-teal-50 px-2.5 py-1.5 text-xs font-medium text-teal-900">
-                  {profilePopulateNotice}
-                </p>
+                  {profilePopulateNotice && (
+                    <p className="mt-1.5 rounded-md border border-teal-200 bg-teal-50 px-2.5 py-1.5 text-xs font-medium text-teal-900">
+                      {profilePopulateNotice}
+                    </p>
+                  )}
+                </>
+              ) : (
+                <div
+                  data-testid="temporary-im-active-panel"
+                  className="rounded-xl border border-amber-300 bg-amber-50/70 p-4 space-y-3"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <span className="inline-block rounded bg-amber-100 border border-amber-300 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-950">
+                        IM — Credential Verification Pending
+                      </span>
+                      <h3 className="mt-1 text-sm font-bold text-[#0f2942]">
+                        Temporary IM ID Pathway Active
+                      </h3>
+                      <p className="text-xs text-slate-700 mt-0.5">
+                        A unique identifier (<span className="font-mono font-bold">TMP-IM-XXXXXX</span>) will be generated automatically upon submission for nomination screening only. No email-link login is required.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleExitTemporaryImPathway}
+                      className="text-xs font-semibold text-slate-600 hover:text-slate-900 underline shrink-0 cursor-pointer"
+                    >
+                      Use ALS ID Instead
+                    </button>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="imAlsCourseVenue"
+                      className="block text-xs font-semibold text-slate-800 mb-1"
+                    >
+                      ALS Instructor Course Venue <span className="text-red-600">*</span>
+                    </label>
+                    <input
+                      id="imAlsCourseVenue"
+                      name="imAlsCourseVenue"
+                      type="text"
+                      value={form.imAlsCourseVenue || ""}
+                      onChange={(e) => updateField("imAlsCourseVenue", e.target.value)}
+                      placeholder="Hospital / Institution / City"
+                      className={inputClasses(Boolean(fieldErrors.imAlsCourseVenue))}
+                    />
+                    <FieldError message={fieldErrors.imAlsCourseVenue} />
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="imAlsCourseDirector"
+                      className="block text-xs font-semibold text-slate-800 mb-1"
+                    >
+                      Name of Course Director <span className="text-red-600">*</span>
+                    </label>
+                    <input
+                      id="imAlsCourseDirector"
+                      name="imAlsCourseDirector"
+                      type="text"
+                      value={form.imAlsCourseDirector || ""}
+                      onChange={(e) => updateField("imAlsCourseDirector", e.target.value)}
+                      placeholder="Dr. Full Name"
+                      className={inputClasses(Boolean(fieldErrors.imAlsCourseDirector))}
+                    />
+                    <FieldError message={fieldErrors.imAlsCourseDirector} />
+                  </div>
+                </div>
               )}
 
-              {lookupOpen && (
+              {!form.imPathway && lookupOpen && (
                 <div
                   role="region"
                   aria-label="Find my ALS Instructor ID"
@@ -1679,13 +1840,15 @@ export default function SelfNominationForm({
               )}
             </div>
 
-            {/* Year Became ALS Instructor */}
+            {/* Year Became ALS Instructor / Year Attended ALS Course */}
             <div className="order-3 sm:order-2 sm:col-start-2 sm:row-start-1">
               <label
                 htmlFor="yearBecameAlsInstructor"
                 className="block text-sm font-semibold text-slate-800 mb-1.5"
               >
-                Year of Becoming an IAP ALS Instructor{" "}
+                {form.imPathway
+                  ? "Year of Attending ALS Instructor Course"
+                  : "Year of Becoming an IAP ALS Instructor"}{" "}
                 <span className="text-red-600">*</span>
               </label>
               <input
@@ -1705,26 +1868,42 @@ export default function SelfNominationForm({
             </div>
 
             {/* Prominent Action Panel for Instructor Profile / Temporary ID */}
-            <div
-              data-testid="instructor-id-action-panel"
-              className="order-2 sm:order-3 sm:col-start-2 sm:row-start-2 rounded-xl border border-teal-200 bg-teal-50/60 p-4 space-y-2.5 shadow-2xs"
-            >
-              <div className="space-y-1">
-                <h3 className="text-sm font-bold text-[#0f2942]">
-                  Unable to find your Instructor ID?
-                </h3>
-                <p className="text-xs text-slate-700 leading-relaxed">
-                  Update your instructor profile and obtain a temporary ID, if eligible.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={handleGoToInstructorProfileUpdate}
-                className="w-full sm:w-auto inline-flex items-center justify-center rounded-lg bg-teal-700 hover:bg-teal-800 px-4 py-2.5 text-xs sm:text-sm font-bold text-white shadow-xs transition cursor-pointer"
+            {!form.imPathway && (
+              <div
+                data-testid="instructor-id-action-panel"
+                className="order-2 sm:order-3 sm:col-start-2 sm:row-start-2 rounded-xl border border-teal-200 bg-teal-50/60 p-4 space-y-3 shadow-2xs"
               >
-                Update Profile / Get Temporary ID
-              </button>
-            </div>
+                <div className="space-y-1">
+                  <h3 className="text-sm font-bold text-[#0f2942]">
+                    Unable to find your Instructor ID?
+                  </h3>
+                  <p className="text-xs text-slate-700 leading-relaxed">
+                    Update your instructor profile and obtain a temporary ID, if eligible.
+                  </p>
+                </div>
+                <div className="flex flex-col gap-2">
+                  <button
+                    type="button"
+                    onClick={handleGoToInstructorProfileUpdate}
+                    className="w-full inline-flex items-center justify-center rounded-lg bg-teal-700 hover:bg-teal-800 px-4 py-2.5 text-xs sm:text-sm font-bold text-white shadow-xs transition cursor-pointer"
+                  >
+                    Update Profile / Get Temporary ID
+                  </button>
+                  <div className="border-t border-teal-200/80 pt-2.5 space-y-1.5">
+                    <p className="text-[11px] text-slate-600 leading-snug">
+                      For Instructors under Monitoring (IM) without an Instructor ID or registered email access:
+                    </p>
+                    <button
+                      type="button"
+                      onClick={handleActivateTemporaryImPathway}
+                      className="w-full inline-flex items-center justify-center rounded-lg bg-[#0f2942] hover:bg-slate-800 px-4 py-2.5 text-xs sm:text-sm font-bold text-white shadow-xs transition cursor-pointer"
+                    >
+                      Continue with Temporary IM ID
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       </section>
@@ -1811,6 +1990,12 @@ export default function SelfNominationForm({
               </span>
             </div>
 
+            {form.imPathway && (
+              <p className="rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-950 font-medium">
+                Temporary IM ID Pathway: Applicants may apply for School CPR Programme Coordinator, Nursing ALS Coordinator, or Scientific Board positions. Other Executive Board leadership roles remain restricted unless explicitly approved.
+              </p>
+            )}
+
             <div>
               <p className="text-sm font-semibold text-slate-800 mb-2.5">
                 Select Position(s) <span className="text-red-600">*</span>
@@ -1818,6 +2003,8 @@ export default function SelfNominationForm({
               <div className="space-y-2.5">
                 {EXECUTIVE_BOARD_POSITIONS.map((pos) => {
                   const isChecked = form.executivePositions.includes(pos.code);
+                  const isRestrictedForIm =
+                    Boolean(form.imPathway) && !imAllowedExecSet.has(pos.code);
                   const scopeLabel =
                     pos.scopeHint === "ZONAL"
                       ? form.zone
@@ -1832,26 +2019,35 @@ export default function SelfNominationForm({
                   return (
                     <label
                       key={pos.code}
-                      className={`flex items-start sm:items-center justify-between gap-3 rounded-lg border px-3.5 py-2.5 cursor-pointer transition ${
-                        isChecked
-                          ? "border-[#0f2942] bg-white"
-                          : "border-slate-200 bg-white/70 hover:bg-white"
+                      className={`flex items-start sm:items-center justify-between gap-3 rounded-lg border px-3.5 py-2.5 transition ${
+                        isRestrictedForIm
+                          ? "border-slate-200 bg-slate-100/80 opacity-60 cursor-not-allowed"
+                          : isChecked
+                          ? "border-[#0f2942] bg-white cursor-pointer"
+                          : "border-slate-200 bg-white/70 hover:bg-white cursor-pointer"
                       }`}
                     >
                       <span className="flex items-start sm:items-center gap-2.5 text-sm text-slate-800">
                         <input
                           type="checkbox"
+                          disabled={isRestrictedForIm}
                           checked={isChecked}
                           onChange={() => toggleExecutivePosition(pos.code)}
-                          className="mt-0.5 sm:mt-0 h-4 w-4 rounded border-slate-300 text-[#0f2942] focus:ring-[#0f2942]"
+                          className="mt-0.5 sm:mt-0 h-4 w-4 rounded border-slate-300 text-[#0f2942] focus:ring-[#0f2942] disabled:cursor-not-allowed"
                         />
                         <span className="font-medium">{pos.label}</span>
                       </span>
 
-                      {scopeLabel && (
-                        <span className="text-[11px] font-semibold text-teal-800 bg-teal-50 border border-teal-200 rounded px-2 py-0.5 shrink-0">
-                          {scopeLabel}
+                      {isRestrictedForIm ? (
+                        <span className="text-[11px] font-semibold text-amber-900 bg-amber-100 border border-amber-300 rounded px-2 py-0.5 shrink-0">
+                          Restricted (IM Pathway)
                         </span>
+                      ) : (
+                        scopeLabel && (
+                          <span className="text-[11px] font-semibold text-teal-800 bg-teal-50 border border-teal-200 rounded px-2 py-0.5 shrink-0">
+                            {scopeLabel}
+                          </span>
+                        )
                       )}
                     </label>
                   );
@@ -2479,7 +2675,10 @@ export default function SelfNominationForm({
                     className="mt-0.5 h-4 w-4 rounded border-slate-300 text-teal-700 focus:ring-teal-700"
                   />
                   <span className="text-sm text-slate-800 leading-relaxed">
-                    {dec.label} <span className="text-red-600">*</span>
+                    {dec.key === "confirmValidInstructor" && form.imPathway
+                      ? IM_DECLARATION_VALID_STATUS_LABEL
+                      : dec.label}{" "}
+                    <span className="text-red-600">*</span>
                   </span>
                 </label>
                 <FieldError message={errorMsg} />

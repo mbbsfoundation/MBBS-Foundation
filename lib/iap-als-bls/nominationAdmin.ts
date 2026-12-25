@@ -23,6 +23,7 @@ import { sendNominationAcknowledgementEmail } from "./nominationEmail";
 
 export const VALID_VERIFICATION_STATUSES: IAPInstructorVerificationStatus[] = [
   "PENDING_VERIFICATION",
+  "IM_CREDENTIAL_VERIFICATION_PENDING",
   "VERIFIED_VALID",
   "CLARIFICATION_REQUIRED",
   "NOT_ELIGIBLE",
@@ -41,6 +42,7 @@ export const VALID_POSITION_REVIEW_STATUSES: IAPPositionReviewStatus[] = [
 export function formatVerificationStatus(status: string): string {
   const map: Record<string, string> = {
     PENDING_VERIFICATION: "Pending verification",
+    IM_CREDENTIAL_VERIFICATION_PENDING: "IM — Credential Verification Pending",
     VERIFIED_VALID: "Verified",
     CLARIFICATION_REQUIRED: "Clarification required",
     NOT_ELIGIBLE: "Not eligible",
@@ -235,6 +237,10 @@ export interface AdminApplicantDTO {
   alsInstructorId: string;
   temporaryAlsInstructorId: string | null;
   instructorRegistryKey: string | null;
+  isTemporaryImPathway: boolean;
+  temporaryImInstructorId: string | null;
+  imAlsCourseVenue: string | null;
+  imAlsCourseDirector: string | null;
   yearBecameAlsInstructor: number;
   appliedExecutiveBoard: boolean;
   appliedScientificBoard: boolean;
@@ -284,6 +290,10 @@ export interface AdminPositionCandidateRow {
   alsInstructorId: string;
   temporaryAlsInstructorId: string | null;
   instructorRegistryKey: string | null;
+  isTemporaryImPathway: boolean;
+  temporaryImInstructorId: string | null;
+  imAlsCourseVenue: string | null;
+  imAlsCourseDirector: string | null;
   yearBecameAlsInstructor: number;
   positionPreferenceId: string;
   boardType: "EXECUTIVE_BOARD" | "SCIENTIFIC_BOARD";
@@ -338,6 +348,10 @@ function mapNominationRecord(row: {
   alsInstructorId: string;
   temporaryAlsInstructorId: string | null;
   instructorRegistryKey: string | null;
+  isTemporaryImPathway: boolean;
+  temporaryImInstructorId: string | null;
+  imAlsCourseVenue: string | null;
+  imAlsCourseDirector: string | null;
   yearBecameAlsInstructor: number;
   appliedExecutiveBoard: boolean;
   appliedScientificBoard: boolean;
@@ -424,6 +438,10 @@ function mapNominationRecord(row: {
     alsInstructorId: row.alsInstructorId,
     temporaryAlsInstructorId: row.temporaryAlsInstructorId || null,
     instructorRegistryKey: row.instructorRegistryKey || null,
+    isTemporaryImPathway: Boolean(row.isTemporaryImPathway),
+    temporaryImInstructorId: row.temporaryImInstructorId || null,
+    imAlsCourseVenue: row.imAlsCourseVenue || null,
+    imAlsCourseDirector: row.imAlsCourseDirector || null,
     yearBecameAlsInstructor: row.yearBecameAlsInstructor,
     appliedExecutiveBoard: row.appliedExecutiveBoard,
     appliedScientificBoard: row.appliedScientificBoard,
@@ -545,7 +563,12 @@ export async function getNominationAdminSummary(): Promise<NominationSummaryMetr
       },
     }),
     prisma.iAPAlsBlsNomination.count({
-      where: { nominationCycle: cycle, verificationStatus: "PENDING_VERIFICATION" },
+      where: {
+        nominationCycle: cycle,
+        verificationStatus: {
+          in: ["PENDING_VERIFICATION", "IM_CREDENTIAL_VERIFICATION_PENDING"],
+        },
+      },
     }),
     prisma.iAPAlsBlsNomination.count({
       where: { nominationCycle: cycle, verificationStatus: "VERIFIED_VALID" },
@@ -604,6 +627,9 @@ function matchesApplicantFilters(
     const match =
       app.fullName.toLowerCase().includes(q) ||
       app.referenceNumber.toLowerCase().includes(q) ||
+      app.alsInstructorId.toLowerCase().includes(q) ||
+      (app.temporaryImInstructorId || "").toLowerCase().includes(q) ||
+      (app.temporaryAlsInstructorId || "").toLowerCase().includes(q) ||
       app.email.toLowerCase().includes(q) ||
       app.institutionName.toLowerCase().includes(q);
     if (!match) return false;
@@ -1056,6 +1082,10 @@ export async function getNominationAdminData(
         alsInstructorId: app.alsInstructorId,
         temporaryAlsInstructorId: app.temporaryAlsInstructorId,
         instructorRegistryKey: app.instructorRegistryKey,
+        isTemporaryImPathway: app.isTemporaryImPathway,
+        temporaryImInstructorId: app.temporaryImInstructorId,
+        imAlsCourseVenue: app.imAlsCourseVenue,
+        imAlsCourseDirector: app.imAlsCourseDirector,
         yearBecameAlsInstructor: app.yearBecameAlsInstructor,
         positionPreferenceId: pos.id,
         boardType: pos.boardType,
@@ -1524,8 +1554,11 @@ export function generateApplicantsMasterCsv(
     "Email Address",
     "Mobile / WhatsApp",
     "IAP Membership Number",
+    "Application Pathway",
     "ALS Instructor ID",
-    "Year Became ALS Instructor",
+    "Year Became ALS Instructor / Attended Course",
+    "IM ALS Course Venue",
+    "IM ALS Course Director",
     "Applied Executive Board (2027-2028)",
     "Applied Scientific Board (Continuing)",
     "All Executive Board Positions",
@@ -1594,8 +1627,15 @@ export function generateApplicantsMasterCsv(
       app.email,
       app.mobileWhatsapp,
       app.iapMembershipNumber || "",
+      app.isTemporaryImPathway
+        ? "Temporary IM ID Pathway"
+        : app.temporaryAlsInstructorId
+        ? "Temporary ALS ID Pathway"
+        : "Standard Registered ID",
       app.alsInstructorId,
       app.yearBecameAlsInstructor,
+      app.imAlsCourseVenue || "",
+      app.imAlsCourseDirector || "",
       app.appliedExecutiveBoard ? "Yes" : "No",
       app.appliedScientificBoard ? "Yes" : "No",
       ebPositions,
@@ -1655,8 +1695,11 @@ export function generatePositionCandidatesCsv(
     "Applicant State / UT",
     "Applicant Zone",
     "IAP Membership Number",
+    "Application Pathway",
     "ALS Instructor ID",
-    "Year Became ALS Instructor",
+    "Year Became ALS Instructor / Attended Course",
+    "IM ALS Course Venue",
+    "IM ALS Course Director",
     "Has Previous Leadership",
     "Previous Leadership & Tenures",
     "Years Active as ALS Instructor",
@@ -1700,8 +1743,15 @@ export function generatePositionCandidatesCsv(
       r.stateOrUt,
       r.zone,
       r.iapMembershipNumber || "",
+      r.isTemporaryImPathway
+        ? "Temporary IM ID Pathway"
+        : r.temporaryAlsInstructorId
+        ? "Temporary ALS ID Pathway"
+        : "Standard Registered ID",
       r.alsInstructorId,
       r.yearBecameAlsInstructor,
+      r.imAlsCourseVenue || "",
+      r.imAlsCourseDirector || "",
       r.hasPreviousLeadership ? "Yes" : "No",
       r.leadershipSummary,
       cc ? cc.yearsActiveAlsInstructor : "",

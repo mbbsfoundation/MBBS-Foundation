@@ -10,6 +10,8 @@ export function VerificationBadge({
   let cls = "bg-slate-100 text-slate-700 border-slate-300";
   if (status === "VERIFIED_VALID") {
     cls = "bg-emerald-50 text-emerald-800 border-emerald-200";
+  } else if (status === "IM_CREDENTIAL_VERIFICATION_PENDING") {
+    cls = "bg-amber-100 text-amber-950 border-amber-300";
   } else if (status === "CLARIFICATION_REQUIRED" || status === "FLAGGED_FOR_CLARIFICATION") {
     cls = "bg-amber-50 text-amber-900 border-amber-200";
   } else if (status === "NOT_ELIGIBLE" || status === "NOT_VERIFIED") {

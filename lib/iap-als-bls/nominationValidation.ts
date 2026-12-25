@@ -7,6 +7,7 @@ import {
   INDIA_ZONES,
   INDIA_STATES_WITH_ZONES,
   getDefaultZoneForState,
+  IM_ALLOWED_EXECUTIVE_POSITION_CODES,
   WORD_LIMITS,
   type ExecutivePositionCode,
   type ScientificPositionCode,
@@ -40,6 +41,11 @@ export interface NominationFormPayload {
   iapMembershipNumber: string;
   alsInstructorId: string;
   yearBecameAlsInstructor: string;
+
+  // Optional Temporary IM ID Pathway (nomination-only for Instructors under Monitoring)
+  imPathway?: boolean;
+  imAlsCourseVenue?: string;
+  imAlsCourseDirector?: string;
 
   // Section B — Board & Position Preferences
   appliedExecutiveBoard: boolean;
@@ -104,6 +110,10 @@ export interface SanitizedNominationData {
   alsInstructorId: string;
   yearBecameAlsInstructor: number;
 
+  isTemporaryImPathway: boolean;
+  imAlsCourseVenue: string | null;
+  imAlsCourseDirector: string | null;
+
   appliedExecutiveBoard: boolean;
   appliedScientificBoard: boolean;
   executivePositions: ExecutivePositionCode[];
@@ -153,6 +163,7 @@ const VALID_PATHWAY_CODES = new Set<string>(SCIENTIFIC_PATHWAY_OPTIONS.map((p) =
 const VALID_AREA_CODES = new Set<string>(SCIENTIFIC_CONTRIBUTION_AREAS.map((a) => a.code));
 const VALID_STATES = new Set<string>(INDIA_STATES_WITH_ZONES.map((s) => s.name));
 const VALID_ZONES = new Set<string>(INDIA_ZONES);
+const IM_ALLOWED_EXEC_SET = new Set<string>(IM_ALLOWED_EXECUTIVE_POSITION_CODES);
 
 /**
  * Counts words cleanly using whitespace separation.
@@ -286,12 +297,24 @@ export function validateNominationPayload(
     );
   }
 
-  const alsInstructorId = (payload.alsInstructorId || "").trim();
-  if (alsInstructorId.length < 2 || alsInstructorId.length > 80) {
-    addError(
-      "alsInstructorId",
-      "Please enter your ALS Instructor identification/registration number."
-    );
+  const isTemporaryImPathway = Boolean(payload.imPathway);
+  const rawAlsInstructorId = (payload.alsInstructorId || "").trim();
+  const alsInstructorId = isTemporaryImPathway
+    ? "TMP-IM-PENDING"
+    : rawAlsInstructorId;
+
+  if (!isTemporaryImPathway) {
+    if (alsInstructorId.toUpperCase().startsWith("TMP-IM-")) {
+      addError(
+        "alsInstructorId",
+        "Temporary IM IDs are generated automatically only when submitting via the Continue with Temporary IM ID pathway."
+      );
+    } else if (alsInstructorId.length < 2 || alsInstructorId.length > 80) {
+      addError(
+        "alsInstructorId",
+        "Please enter your ALS Instructor identification/registration number."
+      );
+    }
   }
 
   const currentYear = new Date().getFullYear();
@@ -299,8 +322,32 @@ export function validateNominationPayload(
   if (yearNum === null || yearNum < 1980 || yearNum > currentYear) {
     addError(
       "yearBecameAlsInstructor",
-      `Please enter a valid year between 1980 and ${currentYear}.`
+      isTemporaryImPathway
+        ? `Please enter a valid year of attending the ALS Instructor Course (1980–${currentYear}).`
+        : `Please enter a valid year between 1980 and ${currentYear}.`
     );
+  }
+
+  const imAlsCourseVenue = isTemporaryImPathway
+    ? (payload.imAlsCourseVenue || "").trim()
+    : "";
+  const imAlsCourseDirector = isTemporaryImPathway
+    ? (payload.imAlsCourseDirector || "").trim()
+    : "";
+
+  if (isTemporaryImPathway) {
+    if (imAlsCourseVenue.length < 2 || imAlsCourseVenue.length > 200) {
+      addError(
+        "imAlsCourseVenue",
+        "Please enter the ALS Instructor Course venue (between 2 and 200 characters)."
+      );
+    }
+    if (imAlsCourseDirector.length < 2 || imAlsCourseDirector.length > 160) {
+      addError(
+        "imAlsCourseDirector",
+        "Please enter the Name of Course Director (between 2 and 160 characters)."
+      );
+    }
   }
 
   // -------------------------------------------------------------------------
@@ -345,6 +392,14 @@ export function validateNominationPayload(
       addError(
         "executivePositions",
         "Please select at least one Executive Board position."
+      );
+    } else if (
+      isTemporaryImPathway &&
+      execPositions.some((code) => !IM_ALLOWED_EXEC_SET.has(code))
+    ) {
+      addError(
+        "executivePositions",
+        "Temporary IM ID applicants may only apply for School CPR Programme Coordinator, Nursing ALS Coordinator, or Scientific Board positions unless explicitly approved."
       );
     } else {
       const pref = payload.executiveFirstPreference || "";
@@ -666,7 +721,9 @@ export function validateNominationPayload(
   if (!payload.confirmValidInstructor) {
     addError(
       "confirmValidInstructor",
-      "Please confirm that you are a valid IAP ALS Instructor."
+      isTemporaryImPathway
+        ? "Please confirm your Instructor under Monitoring (IM) status declaration."
+        : "Please confirm that you are a valid IAP ALS Instructor."
     );
   }
   if (!payload.confirmInformationAccurate) {
@@ -711,6 +768,9 @@ export function validateNominationPayload(
       iapMembershipNumber: iapMembershipNumber || null,
       alsInstructorId,
       yearBecameAlsInstructor: yearNum,
+      isTemporaryImPathway,
+      imAlsCourseVenue: isTemporaryImPathway ? imAlsCourseVenue : null,
+      imAlsCourseDirector: isTemporaryImPathway ? imAlsCourseDirector : null,
       appliedExecutiveBoard,
       appliedScientificBoard,
       executivePositions: execPositions,

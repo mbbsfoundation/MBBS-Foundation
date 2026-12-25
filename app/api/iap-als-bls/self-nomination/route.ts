@@ -27,6 +27,8 @@ const RESTRICTED_SERVER_MANAGED_KEYS = [
   "verificationStatus",
   "nominationCycle",
   "referenceNumber",
+  "temporaryImInstructorId",
+  "isTemporaryImPathway",
   "adminRemarks",
   "verifiedBy",
   "verifiedAt",
@@ -236,43 +238,47 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  // 7b. Server-side verification of temporary ALS ID (TMP-ALS-XXXXXX), verified email auth binding, & registry linkage
+  // 7b. Server-side verification of temporary ALS ID (TMP-ALS-XXXXXX), verified email auth binding, & registry linkage.
+  // Temporary IM pathway (isTemporaryImPathway=true) does NOT require email-link authentication and receives
+  // a server-generated TMP-IM-XXXXXX strictly scoped to this nomination record without altering the registry.
   let registryLinkage: Awaited<
     ReturnType<typeof verifyAndResolveRegistryLinkageForNomination>
   > = null;
-  try {
-    const needsVerifiedSession = validation.sanitizedData.alsInstructorId
-      .trim()
-      .toUpperCase()
-      .startsWith("TMP-ALS-");
-    const verifiedInstructorSession = needsVerifiedSession
-      ? await verifyInstructorSessionCookie()
-      : null;
+  if (!validation.sanitizedData.isTemporaryImPathway) {
+    try {
+      const needsVerifiedSession = validation.sanitizedData.alsInstructorId
+        .trim()
+        .toUpperCase()
+        .startsWith("TMP-ALS-");
+      const verifiedInstructorSession = needsVerifiedSession
+        ? await verifyInstructorSessionCookie()
+        : null;
 
-    registryLinkage = await verifyAndResolveRegistryLinkageForNomination({
-      rawAlsInstructorId: validation.sanitizedData.alsInstructorId,
-      nominationNormalizedEmail: validation.sanitizedData.normalizedEmail,
-      verifiedInstructorSession: verifiedInstructorSession
-        ? {
-            registryKey: verifiedInstructorSession.registryKey,
-            normalizedEmail: verifiedInstructorSession.normalizedEmail,
-          }
-        : null,
-    });
-  } catch (idErr: unknown) {
-    if (idErr instanceof InvalidTemporaryInstructorIdError) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: "VALIDATION_FAILED",
-          message: idErr.message,
-          fieldErrors: { alsInstructorId: idErr.message },
-          errors: [idErr.message],
-        },
-        { status: idErr.httpStatus || 400, headers: NO_STORE_RESPONSE_HEADERS }
-      );
+      registryLinkage = await verifyAndResolveRegistryLinkageForNomination({
+        rawAlsInstructorId: validation.sanitizedData.alsInstructorId,
+        nominationNormalizedEmail: validation.sanitizedData.normalizedEmail,
+        verifiedInstructorSession: verifiedInstructorSession
+          ? {
+              registryKey: verifiedInstructorSession.registryKey,
+              normalizedEmail: verifiedInstructorSession.normalizedEmail,
+            }
+          : null,
+      });
+    } catch (idErr: unknown) {
+      if (idErr instanceof InvalidTemporaryInstructorIdError) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: "VALIDATION_FAILED",
+            message: idErr.message,
+            fieldErrors: { alsInstructorId: idErr.message },
+            errors: [idErr.message],
+          },
+          { status: idErr.httpStatus || 400, headers: NO_STORE_RESPONSE_HEADERS }
+        );
+      }
+      throw idErr;
     }
-    throw idErr;
   }
 
   // 8. Atomic database persistence + non-blocking acknowledgement email
@@ -294,6 +300,11 @@ export async function POST(request: NextRequest) {
           executiveFirstPreferenceLabel: result.executiveFirstPreferenceLabel,
           scientificFirstPreferenceLabel: result.scientificFirstPreferenceLabel,
           acknowledgementEmailSent: result.acknowledgementEmailSent,
+          isTemporaryImPathway: result.isTemporaryImPathway,
+          temporaryImInstructorId: result.temporaryImInstructorId,
+          verificationStatusLabel: result.isTemporaryImPathway
+            ? "IM — Credential Verification Pending"
+            : null,
         },
       },
       { status: 201, headers: NO_STORE_RESPONSE_HEADERS }

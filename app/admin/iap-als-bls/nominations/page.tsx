@@ -799,6 +799,9 @@ export default function IapAlsBlsNominationsAdminPage() {
             >
               <option value="ALL">All Verification Statuses</option>
               <option value="PENDING_VERIFICATION">Pending verification</option>
+              <option value="IM_CREDENTIAL_VERIFICATION_PENDING">
+                IM — Credential Verification Pending
+              </option>
               <option value="VERIFIED_VALID">Verified</option>
               <option value="CLARIFICATION_REQUIRED">Clarification required</option>
               <option value="NOT_ELIGIBLE">Not eligible</option>
