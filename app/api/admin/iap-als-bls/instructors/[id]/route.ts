@@ -5,7 +5,11 @@ import { NO_STORE_RESPONSE_HEADERS } from "@/lib/iap-als-bls/portalConfig";
 import { prisma } from "@/lib/prisma";
 import {
   CREDENTIAL_TITLE_BY_CATEGORY,
+  auditRecordStateZoneConsistency,
+  correctLockedRegistryIdInTx,
   deriveExpectedZoneFromState,
+  extractHistoricalIds,
+  extractZoneFromInstructorId,
   finalizeRegistryRecordInTx,
   promoteImToAls,
   recomputeRegistryActivityInTx,
@@ -45,6 +49,16 @@ export async function GET(
       );
     }
 
+    const historicalIds = extractHistoricalIds(record.historicalAliases);
+    const allRelatedIds = Array.from(
+      new Set(
+        [
+          ...(record.instructorId ? [record.instructorId] : []),
+          ...historicalIds,
+        ].filter(Boolean)
+      )
+    );
+
     const linkedNominations = await prisma.iAPAlsBlsNomination.findMany({
       where: {
         OR: [
@@ -55,7 +69,9 @@ export async function GET(
                 { alsInstructorId: record.temporaryInstructorId },
               ]
             : []),
-          ...(record.instructorId ? [{ alsInstructorId: record.instructorId }] : []),
+          ...(allRelatedIds.length > 0
+            ? [{ alsInstructorId: { in: allRelatedIds } }]
+            : []),
         ],
       },
       select: {
@@ -72,8 +88,10 @@ export async function GET(
       orderBy: { submittedAt: "desc" },
     });
 
+    const stateZoneAudit = auditRecordStateZoneConsistency(record);
+
     return NextResponse.json(
-      { success: true, record: { ...record, linkedNominations } },
+      { success: true, record: { ...record, linkedNominations, stateZoneAudit } },
       { headers: NO_STORE_RESPONSE_HEADERS }
     );
   } catch (err) {
@@ -126,10 +144,33 @@ export async function PATCH(
         };
 
         const nextState = optStr(body.state);
-        const derivedZone =
-          nextState !== undefined
-            ? deriveExpectedZoneFromState(nextState)
+        const existingState = nextState !== undefined ? nextState : existing.state;
+        const derivedZone = existingState
+          ? deriveExpectedZoneFromState(existingState)
+          : null;
+        if (existingState && !derivedZone) {
+          throw new Error("UNRECOGNIZED_STATE_MAPPING");
+        }
+
+        const requestedCurrentZone =
+          typeof body.currentZone === "string" && body.currentZone.trim()
+            ? toRegistryZone(body.currentZone)
             : undefined;
+        const requestedIdZone =
+          typeof body.idZone === "string" && body.idZone.trim()
+            ? toRegistryZone(body.idZone)
+            : undefined;
+        if (
+          derivedZone &&
+          ((requestedCurrentZone && requestedCurrentZone !== derivedZone) ||
+            (requestedIdZone && requestedIdZone !== derivedZone))
+        ) {
+          throw new Error("STATE_ZONE_MISMATCH");
+        }
+
+        const idCodeZone = extractZoneFromInstructorId(existing.instructorId);
+        const canSyncLockedIdZone =
+          existing.idLocked && (!idCodeZone || idCodeZone === derivedZone);
 
         const nextEmailRaw = optStr(body.email);
         const nextNormalizedEmail =
@@ -182,17 +223,14 @@ export async function PATCH(
           credentialTitle: nextCategory
             ? CREDENTIAL_TITLE_BY_CATEGORY[nextCategory]
             : undefined,
-          currentZone:
-            derivedZone ||
-            toRegistryZone(typeof body.currentZone === "string" ? body.currentZone : undefined) ||
-            undefined,
+          currentZone: derivedZone || requestedCurrentZone || undefined,
           mobile: optStr(body.mobile),
           rawEmail: nextEmailRaw,
           normalizedEmail: nextNormalizedEmail,
           idZone: !existing.idLocked
-            ? derivedZone ||
-              toRegistryZone(typeof body.idZone === "string" ? body.idZone : undefined) ||
-              undefined
+            ? derivedZone || requestedIdZone || undefined
+            : canSyncLockedIdZone && derivedZone
+            ? derivedZone
             : undefined,
           idYear:
             nextYear !== undefined && Number.isInteger(nextYear)
@@ -491,6 +529,41 @@ export async function PATCH(
       );
     }
 
+    if (action === "CORRECT_LOCKED_ID") {
+      const nextState =
+        typeof body.state === "string" && body.state.trim()
+          ? body.state.trim()
+          : undefined;
+      const yearNum =
+        typeof body.year === "number"
+          ? body.year
+          : typeof body.year === "string" && /^\d{4}$/.test(body.year.trim())
+          ? Number(body.year.trim())
+          : undefined;
+      const nextCat =
+        typeof body.category === "string" &&
+        ["ALS", "BLS", "IM"].includes(body.category)
+          ? (body.category as RegistryCategory)
+          : undefined;
+      const reason = typeof body.reason === "string" ? body.reason : "";
+
+      const result = await prisma.$transaction((tx) =>
+        correctLockedRegistryIdInTx(tx, {
+          id,
+          state: nextState,
+          year: yearNum,
+          category: nextCat,
+          reason,
+          adminPrincipal: "Master Admin",
+        })
+      );
+
+      return NextResponse.json(
+        { success: true, correction: result },
+        { headers: NO_STORE_RESPONSE_HEADERS }
+      );
+    }
+
     return NextResponse.json(
       { success: false, error: "Unsupported registry action." },
       { status: 400, headers: NO_STORE_RESPONSE_HEADERS }
@@ -510,6 +583,13 @@ export async function PATCH(
       msg === "ONLY_IM_ELIGIBLE_FOR_PROMOTION" ||
       msg === "MISSING_VALID_ZONE_FOR_PROMOTION" ||
       msg === "REQUEST_ALREADY_REVIEWED" ||
+      msg === "UNRECOGNIZED_STATE_MAPPING" ||
+      msg === "STATE_ZONE_MISMATCH" ||
+      msg === "ONLY_LOCKED_ID_CAN_BE_CORRECTED" ||
+      msg === "CORRECTION_REASON_REQUIRED" ||
+      msg === "VALID_STATE_REQUIRED_FOR_ZONE_DERIVATION" ||
+      msg === "INVALID_CATEGORY_FOR_ID_ALLOCATION" ||
+      msg === "LOCKED_ID_ALREADY_MATCHES_TARGET" ||
       msg.startsWith("DUPLICATE_EMAIL:")
     ) {
       return NextResponse.json(

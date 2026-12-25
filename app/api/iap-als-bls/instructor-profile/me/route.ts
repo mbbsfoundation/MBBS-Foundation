@@ -8,9 +8,11 @@ import {
   verifyInstructorSessionCookie,
 } from "@/lib/iap-als-bls/instructorAuth";
 import {
+  auditRecordStateZoneConsistency,
   deriveExpectedZoneFromState,
   getDisplayName,
   isEligibleForTemporaryAlsIdPathway,
+  toRegistryZone,
 } from "@/lib/iap-als-bls/instructorRegistryService";
 
 export const dynamic = "force-dynamic";
@@ -76,6 +78,7 @@ export async function GET() {
           state: reg.state || "",
           currentZone: reg.currentZone || "",
           derivedStateZone: deriveExpectedZoneFromState(reg.state),
+          stateZoneAudit: auditRecordStateZoneConsistency(reg),
           idZone: reg.idZone || "",
           idYear: reg.idYear,
           credentialDate: reg.credentialDate || "",
@@ -196,7 +199,37 @@ export async function POST(request: NextRequest) {
 
     if (proposedUpdates.state) {
       const z = deriveExpectedZoneFromState(String(proposedUpdates.state));
-      if (z) proposedUpdates.derivedZone = z;
+      if (!z) {
+        return NextResponse.json(
+          {
+            success: false,
+            error:
+              "Please select a valid State / UT from the official IAP ALS-BLS list to derive your Zone.",
+          },
+          { status: 400, headers: NO_STORE_RESPONSE_HEADERS }
+        );
+      }
+      proposedUpdates.derivedZone = z;
+    }
+
+    const effectiveDerivedZone =
+      (typeof proposedUpdates.derivedZone === "string"
+        ? toRegistryZone(proposedUpdates.derivedZone)
+        : null) || deriveExpectedZoneFromState(reg.state);
+
+    for (const rawZoneField of [body.zone, body.currentZone, body.idZone, body.requestedZone]) {
+      if (typeof rawZoneField === "string" && rawZoneField.trim()) {
+        const requestedZ = toRegistryZone(rawZoneField);
+        if (!requestedZ || (effectiveDerivedZone && requestedZ !== effectiveDerivedZone)) {
+          return NextResponse.json(
+            {
+              success: false,
+              error: `Zone is automatically derived from State / UT (${proposedUpdates.state || reg.state || "selected"} -> ${effectiveDerivedZone || "official mapping"}) and cannot conflict.`,
+            },
+            { status: 400, headers: NO_STORE_RESPONSE_HEADERS }
+          );
+        }
+      }
     }
 
     const currentYear = new Date().getFullYear();

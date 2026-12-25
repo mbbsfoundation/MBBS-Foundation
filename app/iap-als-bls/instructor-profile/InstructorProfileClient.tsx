@@ -60,6 +60,18 @@ interface InstructorProfileDTO {
   state: string;
   currentZone: string;
   derivedStateZone: string | null;
+  stateZoneAudit?: {
+    hasMismatch: boolean;
+    hasIdZoneMismatch: boolean;
+    hasCurrentZoneMismatch: boolean;
+    hasUnrecognizedState: boolean;
+    expectedZone: string | null;
+    currentZoneNormalized: string | null;
+    idZoneNormalized: string | null;
+    idCodeZone: string | null;
+    reasons: string[];
+    summaryText: string;
+  };
   idZone: string;
   idYear: number | null;
   credentialDate: string;
@@ -632,6 +644,22 @@ export default function InstructorProfileConfirmationPage() {
                 </div>
               </div>
 
+              {profile.stateZoneAudit?.hasMismatch && (
+                <div className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-950">
+                  <p className="font-bold">
+                    State–Zone Consistency Warning
+                  </p>
+                  <p className="mt-1">
+                    State: <strong>{profile.state || "—"}</strong> &bull; Current Zone:{" "}
+                    <strong>{profile.currentZone || "—"}</strong> &bull; Expected Official Zone:{" "}
+                    <strong>{profile.stateZoneAudit.expectedZone || "Unrecognized State"}</strong>
+                  </p>
+                  <p className="mt-1 text-amber-900">
+                    {profile.stateZoneAudit.summaryText}. Zone is automatically derived from your State / UT. Ensure your State / UT below is accurate; locked Instructor IDs with zonal discrepancies are reviewed and corrected by the administrator.
+                  </p>
+                </div>
+              )}
+
               {profile.category === "ALS" && (
                 <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div>
@@ -820,13 +848,30 @@ export default function InstructorProfileConfirmationPage() {
                       </option>
                     ))}
                   </select>
+                </div>
+                <div>
+                  <label
+                    htmlFor="profileDerivedZone"
+                    className="block font-semibold text-slate-800 mb-1"
+                  >
+                    Zone (Auto-derived from State / UT)
+                  </label>
+                  <input
+                    id="profileDerivedZone"
+                    type="text"
+                    readOnly
+                    aria-readonly="true"
+                    value={
+                      STATES_AND_ZONES.find((s) => s.name === stateVal)?.zone ||
+                      profile.derivedStateZone ||
+                      profile.currentZone ||
+                      ""
+                    }
+                    placeholder="Select State / UT first"
+                    className="w-full rounded-xl border border-slate-200 bg-slate-100 px-3 py-2 text-xs font-semibold text-slate-700 cursor-not-allowed"
+                  />
                   <p className="mt-1 text-[11px] text-slate-500">
-                    Derived Current Zone:{" "}
-                    <strong>
-                      {STATES_AND_ZONES.find((s) => s.name === stateVal)?.zone ||
-                        profile.currentZone ||
-                        "—"}
-                    </strong>
+                    Read-only official IAP ALS–BLS zonal classification.
                   </p>
                 </div>
 

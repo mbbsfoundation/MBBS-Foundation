@@ -37,6 +37,7 @@ interface RegistrySummary {
   nominationLookupEligible: number;
   generalLookupEligible: number;
   pendingChangeRequests: number;
+  stateZoneMismatchCount?: number;
 }
 
 interface ChangeRequestItem {
@@ -352,7 +353,7 @@ export default function IapInstructorRegistryAdminPage() {
         </div>
 
         {/* Summary KPI Strip */}
-        <section className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
+        <section className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3">
           {[
             { label: "Total Records", val: summary?.totalRecords, color: "text-[#0f2942]" },
             { label: "Locked / Finalized", val: summary?.finalizedLocked, color: "text-emerald-700" },
@@ -374,6 +375,29 @@ export default function IapInstructorRegistryAdminPage() {
               </span>
             </div>
           ))}
+          <button
+            type="button"
+            onClick={() => {
+              setStatusGroup(
+                statusGroup === "state_zone_mismatch" ? "ALL" : "state_zone_mismatch"
+              );
+              setPage(1);
+            }}
+            className={`rounded-xl border p-3.5 text-left shadow-2xs transition cursor-pointer ${
+              statusGroup === "state_zone_mismatch"
+                ? "border-amber-600 bg-amber-100"
+                : (summary?.stateZoneMismatchCount ?? 0) > 0
+                ? "border-amber-300 bg-amber-50/80 hover:bg-amber-100/70"
+                : "border-slate-200 bg-white hover:bg-slate-50"
+            }`}
+          >
+            <span className="text-[10px] font-bold uppercase tracking-wider text-amber-900 block">
+              State–Zone Mismatch
+            </span>
+            <span className="mt-1 text-xl font-black tabular-nums block text-amber-800">
+              {summary?.stateZoneMismatchCount ?? "—"}
+            </span>
+          </button>
         </section>
 
         {/* Category-Wise & Zone-Wise Breakdown */}
@@ -550,6 +574,9 @@ export default function IapInstructorRegistryAdminPage() {
               <option value="pending">Pending Verification / Allocation</option>
               <option value="withheld">Withheld</option>
               <option value="deferred">Deferred (IP Tracking)</option>
+              <option value="state_zone_mismatch">
+                State–Zone Mismatches ({summary?.stateZoneMismatchCount ?? 0})
+              </option>
             </select>
             <select
               value={category}
@@ -723,14 +750,23 @@ export default function IapInstructorRegistryAdminPage() {
                         <div>{r.state || "—"}</div>
                         <div className="text-[11px] text-slate-500">
                           {r.idZone || r.currentZone || "—"}
-                          {r.derivedStateZone &&
+                          {r.stateZoneAudit?.hasMismatch ? (
+                            <div
+                              title={r.stateZoneAudit.summaryText}
+                              className="mt-0.5 inline-block rounded bg-amber-100 border border-amber-300 px-1.5 py-0.5 text-[10px] font-bold text-amber-950"
+                            >
+                              &Delta; Mismatch &rarr; {r.stateZoneAudit.expectedZone || "Invalid State"}
+                            </div>
+                          ) : (
+                            r.derivedStateZone &&
                             r.currentZone &&
                             r.derivedStateZone !== r.currentZone && (
                               <span className="text-amber-700 font-semibold">
                                 {" "}
                                 (&rarr; {r.derivedStateZone})
                               </span>
-                            )}
+                            )
+                          )}
                         </div>
                       </td>
                       <td className="px-3 py-2.5 tabular-nums font-semibold">

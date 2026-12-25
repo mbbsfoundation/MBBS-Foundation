@@ -117,15 +117,27 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const derivedZone =
-      deriveExpectedZoneFromState(state) ||
-      toRegistryZone(typeof body.zone === "string" ? body.zone : null);
-
-    if (!derivedZone) {
+    const derivedZone = state ? deriveExpectedZoneFromState(state) : null;
+    if (!state || !derivedZone) {
       return NextResponse.json(
         {
           success: false,
-          error: "Valid State/UT or Zone is required to derive IAP Zone.",
+          error:
+            "Valid State/UT from the official IAP ALS-BLS list is required to auto-derive Zone.",
+        },
+        { status: 400, headers: NO_STORE_RESPONSE_HEADERS }
+      );
+    }
+
+    const suppliedZone =
+      typeof body.zone === "string" && body.zone.trim()
+        ? toRegistryZone(body.zone)
+        : null;
+    if (typeof body.zone === "string" && body.zone.trim() && suppliedZone !== derivedZone) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: `Zone is automatically derived from State/UT (${state} -> ${derivedZone}) and cannot conflict with official mapping.`,
         },
         { status: 400, headers: NO_STORE_RESPONSE_HEADERS }
       );

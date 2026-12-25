@@ -77,6 +77,92 @@ export function deriveExpectedZoneFromState(stateName?: string | null): Registry
   return null;
 }
 
+export const ZONE_FROM_ID_LETTER: Record<string, RegistryZone> = {
+  N: "North",
+  C: "Central",
+  S: "South",
+  E: "East",
+  W: "West",
+};
+
+export function extractZoneFromInstructorId(
+  instructorId?: string | null
+): RegistryZone | null {
+  if (!instructorId) return null;
+  const trimmed = instructorId.trim().toUpperCase();
+  const match = /^(?:ALS|BLS|IM)-([NCSEW])-\d{4}-\d+$/.exec(trimmed);
+  if (!match) return null;
+  return ZONE_FROM_ID_LETTER[match[1]] || null;
+}
+
+export interface StateZoneAuditResult {
+  hasMismatch: boolean;
+  hasIdZoneMismatch: boolean;
+  hasCurrentZoneMismatch: boolean;
+  hasUnrecognizedState: boolean;
+  expectedZone: RegistryZone | null;
+  currentZoneNormalized: RegistryZone | null;
+  idZoneNormalized: RegistryZone | null;
+  idCodeZone: RegistryZone | null;
+  reasons: string[];
+  summaryText: string;
+}
+
+export function auditRecordStateZoneConsistency(row: {
+  state?: string | null;
+  currentZone?: string | null;
+  idZone?: string | null;
+  reportedZone?: string | null;
+  instructorId?: string | null;
+  idLocked?: boolean;
+}): StateZoneAuditResult {
+  const stateTrimmed = row.state?.trim() || "";
+  const expectedZone = stateTrimmed ? deriveExpectedZoneFromState(stateTrimmed) : null;
+  const currentZoneNormalized = toRegistryZone(row.currentZone);
+  const idZoneNormalized = toRegistryZone(row.idZone);
+  const idCodeZone = extractZoneFromInstructorId(row.instructorId);
+
+  const reasons: string[] = [];
+  let hasCurrentZoneMismatch = false;
+  let hasIdZoneMismatch = false;
+  let hasUnrecognizedState = false;
+
+  if (stateTrimmed && !expectedZone) {
+    hasUnrecognizedState = true;
+    reasons.push(`Unrecognized state "${stateTrimmed}" cannot derive official zone.`);
+  }
+
+  if (expectedZone) {
+    if (row.currentZone && currentZoneNormalized !== expectedZone) {
+      hasCurrentZoneMismatch = true;
+      reasons.push(`Current Zone (${row.currentZone}) != ${expectedZone} (${stateTrimmed})`);
+    }
+    if (row.idZone && idZoneNormalized !== expectedZone) {
+      hasIdZoneMismatch = true;
+      reasons.push(`ID Zone (${row.idZone}) != ${expectedZone} (${stateTrimmed})`);
+    }
+    if (idCodeZone && idCodeZone !== expectedZone) {
+      hasIdZoneMismatch = true;
+      reasons.push(
+        `Instructor ID "${row.instructorId}" encodes ${idCodeZone} instead of ${expectedZone}`
+      );
+    }
+  }
+
+  return {
+    hasMismatch: hasCurrentZoneMismatch || hasIdZoneMismatch || hasUnrecognizedState,
+    hasIdZoneMismatch,
+    hasCurrentZoneMismatch,
+    hasUnrecognizedState,
+    expectedZone,
+    currentZoneNormalized,
+    idZoneNormalized,
+    idCodeZone,
+    reasons,
+    summaryText: reasons.join(" • "),
+  };
+}
+
 export function getDisplayName(row: {
   certificateName?: string | null;
   formName?: string | null;
@@ -186,7 +272,7 @@ function parseSequenceFromId(idStr: string | null | undefined, prefix: string): 
   return Number.isInteger(n) && n > 0 ? n : 0;
 }
 
-function extractHistoricalIds(aliasesJson: unknown): string[] {
+export function extractHistoricalIds(aliasesJson: unknown): string[] {
   if (!Array.isArray(aliasesJson)) return [];
   const ids: string[] = [];
   for (const item of aliasesJson) {
@@ -512,6 +598,9 @@ export async function getAdminInstructorRegistryDashboard(
         Boolean(r.normalizedEmail)
     ).length,
     pendingChangeRequests: pendingChangeRequestsCount,
+    stateZoneMismatchCount: allRows.filter(
+      (r) => auditRecordStateZoneConsistency(r).hasMismatch
+    ).length,
   };
 
   const categorySummary = REGISTRY_CATEGORIES.map((cat) => {
@@ -556,6 +645,7 @@ export async function getAdminInstructorRegistryDashboard(
       pendingBucketCounts[b]++;
     }
     const derivedZone = deriveExpectedZoneFromState(row.state);
+    const stateZoneAudit = auditRecordStateZoneConsistency(row);
     return {
       id: row.id,
       registryKey: row.registryKey,
@@ -602,6 +692,7 @@ export async function getAdminInstructorRegistryDashboard(
       revalidationStatus: row.revalidationStatus,
       profileUpdateRequired: row.profileUpdateRequired,
       profileUpdateFields: row.profileUpdateFields,
+      stateZoneAudit,
       pendingBuckets: buckets,
       userConfirmedAt: row.userConfirmedAt ? row.userConfirmedAt.toISOString() : null,
       updatedAt: row.updatedAt.toISOString(),
@@ -630,6 +721,9 @@ export async function getAdminInstructorRegistryDashboard(
     }
     if (statusGroup === "withheld" && item.idStatus !== "Withheld") return false;
     if (statusGroup === "deferred" && item.category !== "IP") return false;
+    if (statusGroup === "state_zone_mismatch" && !item.stateZoneAudit.hasMismatch) {
+      return false;
+    }
     if (activityFilter === "ACTIVE" && item.activityStatus !== "ACTIVE") return false;
     if (activityFilter === "DORMANT" && item.activityStatus !== "DORMANT") return false;
     if (
@@ -755,9 +849,16 @@ export async function finalizeRegistryRecordInTx(
     throw new Error("IP_DEFERRED_CANNOT_FINALIZE");
   }
 
+  const derivedStateZone = deriveExpectedZoneFromState(row.state);
+  if (row.state?.trim() && !derivedStateZone) {
+    throw new Error("UNRECOGNIZED_STATE_MAPPING");
+  }
+  if (params.confirmedZone && derivedStateZone && params.confirmedZone !== derivedStateZone) {
+    throw new Error("STATE_ZONE_MISMATCH");
+  }
   const targetZone =
+    derivedStateZone ||
     params.confirmedZone ||
-    deriveExpectedZoneFromState(row.state) ||
     toRegistryZone(row.idZone || row.currentZone);
   const targetYear = params.confirmedYear || row.idYear;
 
@@ -915,6 +1016,152 @@ export async function finalizeRegistryRecordInTx(
   };
 }
 
+export async function correctLockedRegistryIdInTx(
+  tx: Prisma.TransactionClient,
+  params: {
+    id: string;
+    state?: string | null;
+    year?: number;
+    category?: RegistryCategory;
+    reason: string;
+    adminPrincipal: string;
+  }
+) {
+  const row = await tx.iAPAlsBlsInstructorRegistry.findUnique({
+    where: { id: params.id },
+  });
+  if (!row) {
+    throw new Error("NOT_FOUND");
+  }
+  if (!row.idLocked || !row.instructorId) {
+    throw new Error("ONLY_LOCKED_ID_CAN_BE_CORRECTED");
+  }
+
+  const trimmedReason = params.reason.trim();
+  if (trimmedReason.length < 5) {
+    throw new Error("CORRECTION_REASON_REQUIRED");
+  }
+
+  const effectiveState =
+    params.state !== undefined ? params.state?.trim() || null : row.state;
+  const targetZone = deriveExpectedZoneFromState(effectiveState);
+  if (!effectiveState || !targetZone) {
+    throw new Error("VALID_STATE_REQUIRED_FOR_ZONE_DERIVATION");
+  }
+
+  const targetCategory = (params.category || row.category) as RegistryCategory;
+  if (!["ALS", "BLS", "IM"].includes(targetCategory)) {
+    throw new Error("INVALID_CATEGORY_FOR_ID_ALLOCATION");
+  }
+
+  const currentYear = new Date().getFullYear();
+  const targetYear = params.year ?? row.idYear;
+  if (!targetYear || targetYear < 1980 || targetYear > currentYear) {
+    throw new Error("MISSING_VALID_ZONE_OR_YEAR");
+  }
+
+  const alreadyMatchesTarget = isValidProposedIdForTarget({
+    proposedId: row.instructorId,
+    category: targetCategory,
+    zone: targetZone,
+    year: targetYear,
+  });
+  if (alreadyMatchesTarget) {
+    throw new Error("LOCKED_ID_ALREADY_MATCHES_TARGET");
+  }
+
+  const newId = await allocateNextInstructorIdInTx(tx, {
+    category: targetCategory,
+    zone: targetZone,
+    year: targetYear,
+  });
+
+  const retiredAt = new Date().toISOString();
+  const updatedAliases = appendHistoricalAlias(row.historicalAliases, {
+    instructorId: row.instructorId,
+    category: row.category,
+    status: row.idStatus,
+    retiredAt,
+    reason: `Locked ID corrected (${row.instructorId} -> ${newId}): ${trimmedReason}`,
+  });
+
+  const previousInstructorId = row.instructorId;
+  const nextStatus =
+    targetCategory === "IM" ? "Finalized tracking" : "Finalized credential";
+  const nextTitle = CREDENTIAL_TITLE_BY_CATEGORY[targetCategory];
+  const nominationEligible =
+    targetCategory === "ALS" && Boolean(row.normalizedEmail);
+
+  const updated = await tx.iAPAlsBlsInstructorRegistry.update({
+    where: { id: row.id },
+    data: {
+      instructorId: newId,
+      legacyId: row.legacyId || previousInstructorId,
+      category: targetCategory,
+      idStatus: nextStatus,
+      credentialTitle: nextTitle,
+      state: effectiveState,
+      currentZone: targetZone,
+      idZone: targetZone,
+      idYear: targetYear,
+      idLocked: true,
+      nominationLookupEligible: nominationEligible,
+      historicalAliases: updatedAliases as Prisma.InputJsonValue,
+      reviewReason: null,
+      reviewRequired: false,
+      approvalBasis: `Corrected locked ID: ${trimmedReason}`,
+    },
+  });
+
+  await tx.iAPAlsBlsRegistryAuditLog.create({
+    data: {
+      registryId: row.id,
+      registryKey: row.registryKey,
+      actionType: "LOCKED_ID_CORRECTED",
+      previousStatus: row.idStatus,
+      newStatus: nextStatus,
+      previousCategory: row.category,
+      newCategory: targetCategory,
+      previousInstructorId,
+      allocatedInstructorId: newId,
+      allocatedZone: targetZone,
+      allocatedYear: targetYear,
+      note: trimmedReason,
+      metadata: {
+        previousState: row.state,
+        newState: effectiveState,
+        previousCurrentZone: row.currentZone,
+        previousIdZone: row.idZone,
+        previousIdYear: row.idYear,
+      },
+      adminPrincipal: params.adminPrincipal,
+    },
+  });
+
+  await tx.iAPAlsBlsNomination.updateMany({
+    where: {
+      OR: [
+        { instructorRegistryId: row.id },
+        { alsInstructorId: previousInstructorId },
+      ],
+    },
+    data: {
+      instructorRegistryId: row.id,
+      instructorRegistryKey: row.registryKey,
+      alsInstructorId: newId,
+    },
+  });
+
+  return {
+    id: updated.id,
+    registryKey: updated.registryKey,
+    previousInstructorId,
+    newInstructorId: newId,
+    targetZone,
+    targetYear,
+  };
+}
+
 export async function promoteImToAls(params: {
   id: string;
   alsQualificationYear: number;
@@ -934,9 +1181,16 @@ export async function promoteImToAls(params: {
     }
 
     const nextState = params.state?.trim() || existing.state;
+    const derivedZone = deriveExpectedZoneFromState(nextState);
+    if (nextState?.trim() && !derivedZone) {
+      throw new Error("UNRECOGNIZED_STATE_MAPPING");
+    }
+    if (params.zone && derivedZone && params.zone !== derivedZone) {
+      throw new Error("STATE_ZONE_MISMATCH");
+    }
     const targetZone =
+      derivedZone ||
       params.zone ||
-      deriveExpectedZoneFromState(nextState) ||
       toRegistryZone(existing.idZone || existing.currentZone);
     if (!targetZone) {
       throw new Error("MISSING_VALID_ZONE_FOR_PROMOTION");
@@ -1108,13 +1362,21 @@ export async function reviewInstructorChangeRequest(params: {
       confirmedFields.add("district");
     }
     const nextState = strOrNull(updates.state);
+    let approvedStateZone: RegistryZone | null = deriveExpectedZoneFromState(reg.state);
     if (nextState !== undefined) {
-      dataPatch.state = nextState;
-      confirmedFields.add("state");
-      const derived = deriveExpectedZoneFromState(nextState);
-      if (derived) {
+      if (nextState !== null) {
+        const derived = deriveExpectedZoneFromState(nextState);
+        if (!derived) {
+          throw new Error("UNRECOGNIZED_STATE_MAPPING");
+        }
+        approvedStateZone = derived;
+        dataPatch.state = nextState;
+        confirmedFields.add("state");
         dataPatch.currentZone = derived;
         confirmedFields.add("currentZone");
+      } else {
+        approvedStateZone = null;
+        dataPatch.state = null;
       }
     }
 
@@ -1138,7 +1400,7 @@ export async function reviewInstructorChangeRequest(params: {
         id: reg.id,
         adminPrincipal: params.adminPrincipal,
         confirmedCategory: params.lockedCategory,
-        confirmedZone: params.lockedZone,
+        confirmedZone: approvedStateZone || params.lockedZone,
         confirmedYear: params.lockedYear,
         actionType: "CORRECTION_APPROVED",
         note: params.adminNote?.trim() || `Approved ${reqRow.requestType} and finalized ID`,
@@ -1182,6 +1444,7 @@ export function escapeCsvCell(val: unknown): string {
 function mapRegistryRowForExport(
   r: Awaited<ReturnType<typeof defaultPrisma.iAPAlsBlsInstructorRegistry.findMany>>[number]
 ) {
+  const audit = auditRecordStateZoneConsistency(r);
   return {
     "Registry Key": r.registryKey,
     "Instructor ID": r.instructorId || "",
@@ -1199,6 +1462,12 @@ function mapRegistryRowForExport(
     "State": r.state || "",
     "Current Zone": r.currentZone || "",
     "ID Zone": r.idZone || "",
+    "Expected Zone (From State)": audit.expectedZone || "",
+    "State-Zone Consistency": audit.hasMismatch
+      ? `MISMATCH: ${audit.summaryText}`
+      : audit.expectedZone
+      ? "OK"
+      : "State Missing",
     "ID Year": r.idYear ?? "",
     "Credential Date": r.credentialDate || "",
     "Date Precision": r.datePrecision || "",
